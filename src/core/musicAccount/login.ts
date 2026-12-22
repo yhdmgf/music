@@ -4,7 +4,7 @@ const qqRedirect = 'https://y.qq.com/portal/wx_redirect.html?login_type=1&surl=h
 export const LOGIN_URLS = {
   bi: 'https://passport.bilibili.com/login',
   kg: 'https://www.kugou.com/',
-  kw: 'https://m.kuwo.cn/newh5app/login',
+  kw: 'https://www.kuwo.cn/?login=open',
   qs: 'https://www.qishui.com/',
   tx: `https://graph.qq.com/oauth2.0/authorize?client_id=100497308&redirect_uri=${encodeURIComponent(qqRedirect)}&response_type=code&scope=all&display=mobile`,
   wy: 'https://music.163.com/m/login',

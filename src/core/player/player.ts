@@ -34,6 +34,7 @@ import { requestMsg } from '@/utils/message'
 import { withMusicRequestTimeout } from '@/utils/musicRequest'
 import { isTransportFailureError } from '@/utils/userApiFallback'
 import { getRandom } from '@/utils/common'
+import { pickRandomTrackIndex } from '@/utils/playbackPolicy'
 import { filterList } from './utils'
 import BackgroundTimer from 'react-native-background-timer'
 import { checkIgnoringBatteryOptimization, checkNotificationPermission, debounceBackgroundTimer, requestStoragePermission } from '@/utils/tools'
@@ -653,6 +654,26 @@ export const resetRandomNextMusicInfo = () => {
 
 const getForwardTrack = () => playerState.tempPlayList[0]?.isTop ? null : playbackSession.history[playbackSession.cursor + 1]
 
+const getRandomExcludedIds = (listId: string): string[] => {
+  const ids: string[] = []
+  const push = (id?: string | null) => {
+    if (!id || ids.length >= 2 || ids.includes(id)) return
+    ids.push(id)
+  }
+  const current = playerState.playMusicInfo
+  if (current.musicInfo && !current.isTempPlay && current.listId == listId) push(current.musicInfo.id)
+  for (let index = playbackSession.cursor; index >= 0 && ids.length < 2; index--) {
+    const item = playbackSession.history[index]
+    if (!item || item.listId != listId || item.isTempPlay) continue
+    push(item.musicInfo?.id)
+  }
+  return ids
+}
+
+const pickRandomNextIndex = (listId: string, list: ReadonlyArray<LX.Music.MusicInfo | LX.Download.ListItem>) => {
+  return pickRandomTrackIndex(list, getRandomExcludedIds(listId))
+}
+
 export const getNextPlayMusicInfo = async(): Promise<LX.Player.PlayMusicInfo | null> => {
   const forward = getForwardTrack()
   if (forward) return forward
@@ -673,7 +694,7 @@ export const getNextPlayMusicInfo = async(): Promise<LX.Player.PlayMusicInfo | n
   if (!currentListId) return null
   const currentList = getList(currentListId)
 
-  const playedList = playbackSession.continuous ? [] : playerState.playedList
+  const playedList = playbackSession.continuous || settingState.setting['player.togglePlayMethod'] == 'random' ? [] : playerState.playedList
   if (playedList.length) { // 移除已播放列表内不存在原列表的歌曲
     let currentId: string
     if (playMusicInfo.isTempPlay) {
@@ -696,11 +717,12 @@ export const getNextPlayMusicInfo = async(): Promise<LX.Player.PlayMusicInfo | n
 
     if (index < playedList.length) return playedList[index]
   }
+  let togglePlayMethod = playbackSession.continuous ? 'listLoop' : settingState.setting['player.togglePlayMethod']
   // const isCheckFile = findNum > 2 // 针对下载列表，如果超过两次都碰到无效歌曲，则过滤整个列表内的无效歌曲
   let { filteredList, playerIndex } = await filterList({ // 过滤已播放歌曲
     listId: currentListId,
     list: currentList,
-    playedList,
+    playedList: togglePlayMethod == 'random' ? [] : playedList,
     playerMusicInfo: currentList[playInfo.playerPlayIndex],
     isNext: true,
   })
@@ -710,13 +732,12 @@ export const getNextPlayMusicInfo = async(): Promise<LX.Player.PlayMusicInfo | n
   if (playerIndex == -1 && !(playMusicInfo.isTempPlay && playInfo.playerPlayIndex < 0)) playerIndex = 0
   let nextIndex = Math.max(0, playerIndex)
 
-  let togglePlayMethod = playbackSession.continuous ? 'listLoop' : settingState.setting['player.togglePlayMethod']
   switch (togglePlayMethod) {
     case 'listLoop':
       nextIndex = playerIndex === filteredList.length - 1 ? 0 : playerIndex + 1
       break
     case 'random':
-      nextIndex = getRandom(0, filteredList.length)
+      nextIndex = pickRandomNextIndex(currentListId, filteredList)
       break
     case 'list':
       nextIndex = playerIndex === filteredList.length - 1 ? -1 : playerIndex + 1
@@ -786,7 +807,7 @@ export const playNext = async(isAutoToggle = false, afterFailure = false): Promi
   if (!currentListId) return handleToggleStop()
   const currentList = getList(currentListId)
 
-  const playedList = playbackSession.continuous ? [] : playerState.playedList
+  const playedList = playbackSession.continuous || settingState.setting['player.togglePlayMethod'] == 'random' ? [] : playerState.playedList
 
   if (playedList.length) { // 移除已播放列表内不存在原列表的歌曲
     let currentId: string
@@ -817,11 +838,12 @@ export const playNext = async(isAutoToggle = false, afterFailure = false): Promi
     await handlePlayNext(randomNextMusicInfo.info)
     return
   }
+  let togglePlayMethod = playbackSession.continuous ? 'listLoop' : settingState.setting['player.togglePlayMethod']
   // const isCheckFile = findNum > 2 // 针对下载列表，如果超过两次都碰到无效歌曲，则过滤整个列表内的无效歌曲
   let { filteredList, playerIndex } = await filterList({ // 过滤已播放歌曲
     listId: currentListId,
     list: currentList,
-    playedList,
+    playedList: togglePlayMethod == 'random' ? [] : playedList,
     playerMusicInfo: currentList[playInfo.playerPlayIndex],
     isNext: true,
   })
@@ -833,7 +855,6 @@ export const playNext = async(isAutoToggle = false, afterFailure = false): Promi
   if (playerIndex == -1 && !(playMusicInfo.isTempPlay && playInfo.playerPlayIndex < 0)) playerIndex = 0
   let nextIndex = Math.max(0, playerIndex)
 
-  let togglePlayMethod = playbackSession.continuous ? 'listLoop' : settingState.setting['player.togglePlayMethod']
   if (!isAutoToggle) {
     switch (togglePlayMethod) {
       case 'list':
@@ -847,7 +868,7 @@ export const playNext = async(isAutoToggle = false, afterFailure = false): Promi
       nextIndex = playerIndex === filteredList.length - 1 ? 0 : playerIndex + 1
       break
     case 'random':
-      nextIndex = getRandom(0, filteredList.length)
+      nextIndex = pickRandomNextIndex(currentListId, filteredList)
       break
     case 'list':
       nextIndex = playerIndex === filteredList.length - 1 ? -1 : playerIndex + 1
@@ -889,7 +910,7 @@ export const playPrev = async(isAutoToggle = false): Promise<void> => {
   if (!currentListId) return handleToggleStop()
   const currentList = getList(currentListId)
 
-  const playedList = playbackSession.continuous ? [] : playerState.playedList
+  const playedList = playbackSession.continuous || settingState.setting['player.togglePlayMethod'] == 'random' ? [] : playerState.playedList
   if (playedList.length) {
     let currentId: string
     if (playMusicInfo.isTempPlay) {
@@ -916,11 +937,12 @@ export const playPrev = async(isAutoToggle = false): Promise<void> => {
     }
   }
 
+  let togglePlayMethod = playbackSession.continuous ? 'listLoop' : settingState.setting['player.togglePlayMethod']
   // const isCheckFile = findNum > 2
   let { filteredList, playerIndex } = await filterList({ // 过滤已播放歌曲
     listId: currentListId,
     list: currentList,
-    playedList,
+    playedList: togglePlayMethod == 'random' ? [] : playedList,
     playerMusicInfo: currentList[playInfo.playerPlayIndex],
     isNext: false,
   })
@@ -931,7 +953,6 @@ export const playPrev = async(isAutoToggle = false): Promise<void> => {
   if (playerIndex == -1 && filteredList.length) playerIndex = 0
   let nextIndex = playerIndex
   if (!playMusicInfo.isTempPlay) {
-    let togglePlayMethod = playbackSession.continuous ? 'listLoop' : settingState.setting['player.togglePlayMethod']
     if (!isAutoToggle) {
       switch (togglePlayMethod) {
         case 'list':
@@ -942,7 +963,7 @@ export const playPrev = async(isAutoToggle = false): Promise<void> => {
     }
     switch (togglePlayMethod) {
       case 'random':
-        nextIndex = getRandom(0, filteredList.length)
+        nextIndex = pickRandomNextIndex(currentListId, filteredList)
         break
       case 'listLoop':
       case 'list':

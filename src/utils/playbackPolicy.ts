@@ -14,6 +14,29 @@ export const orderFallbackCandidates = <T extends { source: string }>(items: T[]
   }
   return [...items].sort((a, b) => rank(a.source) - rank(b.source))
 }
+
+/**
+ * 随机播放下一首：同一歌单有效曲目至少 3 首时，避开最近播放的两首，
+ * 上上首只有到下一轮才可能再次出现；少于 3 首时取消该限制。
+ */
+export const pickRandomTrackIndex = <T extends { id?: string | number }>(
+  items: readonly T[],
+  recentIds: Iterable<string> = [],
+  random: () => number = Math.random,
+): number => {
+  if (!items.length) return -1
+  const uniqueIds = new Set(items.map(item => String(item.id ?? '')))
+  const excluded = uniqueIds.size >= 3 ? new Set(Array.from(recentIds, String)) : new Set<string>()
+  const candidates: number[] = []
+  for (let index = 0; index < items.length; index++) {
+    if (!excluded.has(String(items[index].id ?? ''))) candidates.push(index)
+  }
+  const pool = candidates.length ? candidates : items.map((_, index) => index)
+  const value = Number(random())
+  const position = Number.isFinite(value) ? Math.min(pool.length - 1, Math.max(0, Math.floor(value * pool.length))) : 0
+  return pool[position]
+}
+
 export const playbackQualitySteps = (quality: LX.Quality, downgrade: boolean): LX.Quality[] => {
   if (!downgrade) return [quality]
   const levels: LX.Quality[] = ['flac24bit', 'flac', 'wav', 'ape', '320k', '192k', '128k']

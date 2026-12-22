@@ -26,6 +26,22 @@ const qr = { key: 'test-code', mid: session.mid, expiresAt: Date.now() + 120000 
 const response = data => ({ ok: true, status: 200, json: async () => ({ status: 1, error_code: 0, data }) })
 const hash = n => n.toString(16).padStart(32, '0').toUpperCase()
 
+test('汽水扫码地址改为 App 识别的 PC 扫码路由，不使用已下线的网页地址', () => {
+  const qishui = load('src/core/musicAccount/qishui.ts', {
+    '@/utils/request': {},
+    '@/utils': {},
+    '@/utils/common': {},
+    './qishuiSession': { cookieMapToHeader: value => value, hasQishuiLoginSession: () => false, normalizeQishuiCookie: value => value, parseQishuiCookiePairs: () => ({}), readQishuiSession: async() => null },
+  })
+  const url = new URL(qishui.buildQishuiScanUrl('https://bff-pc.qishui.com/ucenter_web/app/sdk-next?token=scan%2Btoken', 'poll-token'))
+  assert.equal(url.origin + url.pathname, 'https://bff-pc.qishui.com/light/invoke/scan_login')
+  assert.equal(url.searchParams.get('token'), 'scan+token')
+  assert.equal(url.searchParams.get('os'), 'Windows')
+  assert.equal(url.searchParams.get('computer_name'), 'Windows-PC')
+  assert.equal(qishui.buildQishuiScanUrl('', 'token-only').includes('token=token-only'), true)
+  assert.throws(() => qishui.buildQishuiScanUrl('not a url'))
+})
+
 test('B 站凭据只使用原生加密存储，退出使旧登录失效，清除失败可重试', async () => {
   const modules = {}
   let stored = null, canClear = false
@@ -80,7 +96,7 @@ test('B 站资料刷新期间退出，迟到的响应不会恢复登录和资料
   let finish, start
   const pending = new Promise(resolve => { start = resolve })
   const profile = load('src/core/musicAccount/profile.ts', {
-    './cookies': {}, './kugou': {}, './qqCredentials': {}, './requests': {}, './verify': {},
+    './cookies': {}, './kugou': {}, './kuwo': {}, './qishui': {}, './qishuiSession': {}, './qqCredentials': {}, './requests': {}, './verify': {},
     './bilibili': { readBilibiliSession: async () => session, getBilibiliSessionRevision: () => revision },
     '@/utils/musicSdk/bi': { bilibiliClient: { getNavProfile: async () => {
       start()
@@ -203,7 +219,7 @@ test('账号导入和日推使用逐曲完整性校验，合法音质合并可�
       '@/utils/musicSdk/tx/songList': {}, '@/utils/musicSdk/wy/songList': {}, '@/utils/musicSdk/kg/songList': songList,
       '@/utils/musicSdk/bi': { bilibiliClient: {} },
       './bilibili': { assertBilibiliSession: async () => {}, requireBilibiliSession: async () => null, saveBilibiliSession: async s => s },
-      '@/utils': { toNewMusicInfo: row => row }, './kugou': {
+      '@/utils': { toNewMusicInfo: row => row }, './kuwo': {}, './qishui': {}, './qishuiSession': {}, './kugou': {
         assertKugouSession: async () => {},
         kugouApi: { getPlaylistHashes: async () => [hash(1), hash(2)] },
       },

@@ -12,6 +12,7 @@ import {
 type Row = Record<string, any>
 
 const QISHUI_API = 'https://api.qishui.com'
+const QISHUI_SCAN_LOGIN_URL = 'https://bff-pc.qishui.com/light/invoke/scan_login'
 const QISHUI_UA = 'LunaPC/3.5.2(412998333)'
 const BROWSER_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36'
 const PASSPORT_VERSION = '2.4.13'
@@ -169,8 +170,23 @@ const passportHeaders = (cookie?: string): Record<string, string> => ({
 
 export interface QishuiQr {
   token: string
-  image: string
+  scanUrl: string
   expiresAt: number
+}
+
+// 官方下发的 qrcode_index_url 指向已下线的网页，App 认的是同 token 的 PC 扫码唤起地址。
+export const buildQishuiScanUrl = (indexUrl: string, fallbackToken?: string): string => {
+  let token = ''
+  try {
+    token = new URL(String(indexUrl || '')).searchParams.get('token') || ''
+  } catch {}
+  if (!token) token = String(fallbackToken || '').trim()
+  if (!token) throw new Error('unavailable')
+  const target = new URL(QISHUI_SCAN_LOGIN_URL)
+  target.searchParams.set('token', token)
+  target.searchParams.set('os', 'Windows')
+  target.searchParams.set('computer_name', 'Windows-PC')
+  return target.toString().replace(/\+/g, '%20')
 }
 
 export const createQishuiQrLogin = async(signal?: AbortSignal): Promise<QishuiQr> => {
@@ -180,18 +196,14 @@ export const createQishuiQrLogin = async(signal?: AbortSignal): Promise<QishuiQr
   if (body.status_code != null && body.status_code !== 0) throw new Error('unavailable')
   const data = (body.data ?? body) as Row
   const token = String(data.token ?? '')
-  const rawQr = String(data.qrcode ?? '')
-  if (!token || !rawQr) throw new Error('unavailable')
+  if (!token) throw new Error('unavailable')
+  const scanUrl = buildQishuiScanUrl(String(data.qrcode_index_url ?? ''), token)
   qrJars.set(token, parseSetCookieHeaders(response.headers))
   const expire = Number(data.expire_time ?? 0)
   const expiresAt = Number.isFinite(expire) && expire > 0
     ? (expire < 1e12 ? expire * 1000 : expire)
     : Date.now() + 120_000
-  return {
-    token,
-    image: rawQr.startsWith('data:') ? rawQr : `data:image/png;base64,${rawQr}`,
-    expiresAt,
-  }
+  return { token, scanUrl, expiresAt }
 }
 
 export interface QishuiQrPollResult {
@@ -223,6 +235,8 @@ export const pollQishuiQrLogin = async(token: string, signal?: AbortSignal): Pro
   const data = (response.body.data ?? {}) as Row
   const nextJar = mergeCookies(pending, parseSetCookieHeaders(response.headers))
   Object.assign(nextJar, extractSessionFields(response.body))
+  const sessionCookie = typeof data.session_cookie == 'string' ? data.session_cookie : response.body.session_cookie
+  if (typeof sessionCookie == 'string' && sessionCookie) Object.assign(nextJar, parseQishuiCookiePairs(sessionCookie))
   qrJars.set(token, nextJar)
 
   if (hasQishuiLoginSession(cookieMapToHeader(nextJar))) {
@@ -240,8 +254,8 @@ export const pollQishuiQrLogin = async(token: string, signal?: AbortSignal): Pro
   if (accountFlow === 'verify' || errorCode === 2046) {
     return { status: 'scanned', message: '手机已确认，但账号还需要额外安全验证，建议改用 Cookie 登录' }
   }
-  if (rawStatus.includes('scan')) return { status: 'scanned', message: '已扫码，请在抖音 App 中确认登录' }
-  if (rawStatus.includes('confirm')) return { status: 'scanned', message: '手机已确认，正在等待登录凭证…' }
+  if (rawStatus.includes('scan')) return { status: 'scanned', message: '已扫码，请在汽水音乐 App 中确认登录' }
+  if (rawStatus.includes('confirm') || rawStatus === '3' || rawStatus === 'success') return { status: 'scanned', message: '手机已确认，正在等待登录凭证…' }
   if (rawStatus.includes('expir') || rawStatus.includes('timeout') || errorCode === 5) {
     qrJars.delete(token)
     return { status: 'expired', message: '二维码已过期，请刷新' }
@@ -249,7 +263,7 @@ export const pollQishuiQrLogin = async(token: string, signal?: AbortSignal): Pro
   if (rawStatus === 'error' || rawStatus === 'failed') {
     return { status: 'failed', message: desc || '登录失败，请刷新二维码重试' }
   }
-  return { status: 'waiting', message: '请使用抖音 App 扫码并确认登录' }
+  return { status: 'waiting', message: '请使用汽水音乐 App 扫码并确认登录' }
 }
 
 export interface QishuiProfile {

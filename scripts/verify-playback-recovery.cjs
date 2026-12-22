@@ -82,7 +82,7 @@ function harness({ nativeEvents = false, configEvents = false, now = Date.now, n
     '@/core/player/playedList': { clearPlayedList: noop, addPlayedList: noop, removePlayedList: noop },
     '@/core/player/tempPlayList': { clearTempPlayeList: () => { state.tempPlayList.splice(0) }, removeTempPlayList: index => state.tempPlayList.splice(index, 1) },
     '@/core/music': music, '@/core/music/online': { findMatchedTranslation: async() => '' },
-    '@/utils/message': { requestMsg: { tooManyRequests: 'rate limited', cancelRequest: 'cancelled' } }, '@/utils/common': { getRandom: () => 2 },
+    '@/utils/message': { requestMsg: { tooManyRequests: 'rate limited', cancelRequest: 'cancelled' } }, '@/utils/common': { getRandom: () => 2 }, '@/utils/playbackPolicy': load('src/utils/playbackPolicy.ts'),
     'react-native-background-timer': { setTimeout, clearTimeout },
     '@/utils/tools': { debounceBackgroundTimer: fn => (...args) => setTimeout(() => fn(...args), 200), checkNotificationPermission: async() => {}, checkIgnoringBatteryOptimization: async() => {}, requestStoragePermission },
     '@/utils/nativeModules/utils': { needsSharedFileAccess }, '@/config/constant': { LIST_IDS: { LOVE: 'love' } },
@@ -310,6 +310,22 @@ test('插播消费后仍可上一首/下一首回听，历史选择不吞掉待�
   assert.equal(h.state.playMusicInfo.musicInfo.id, 'inserted')
   await h.api.playNext()
   assert.equal(h.state.playMusicInfo.musicInfo.id, 'waiting')
+})
+
+test('随机播放避开最近两首，三首以上直到下下轮才可能重复', async() => {
+  const h = harness()
+  h.request(async() => 'https://example.test/audio.mp3')
+  h.setting['player.togglePlayMethod'] = 'random'
+  await h.start(0)
+  const played = [h.state.musicInfo.id]
+  for (let i = 0; i < 40; i++) {
+    await h.api.playNext()
+    await h.fire(200)
+    played.push(h.state.musicInfo.id)
+  }
+  for (let i = 1; i < played.length; i++) assert.notEqual(played[i], played[i - 1])
+  for (let i = 2; i < played.length; i++) assert.notEqual(played[i], played[i - 2])
+  assert.equal(new Set(played).size, h.tracks.length)
 })
 
 test('无效的列表播放请求不清空播放会话或修改当前列表', async() => {

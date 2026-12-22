@@ -8,10 +8,11 @@ import { useTheme } from '@/store/theme/hook'
 import { invalidateMusicAccountProfile, invalidateMusicAccountVerification, notifyMusicAccountChange } from '@/core/musicAccount'
 import { createQishuiQrLogin, pollQishuiQrLogin, verifyQishuiCookie, type QishuiQr } from '@/core/musicAccount/qishui'
 import { normalizeQishuiCookie, saveQishuiSession } from '@/core/musicAccount/qishuiSession'
+import { generateQrCodeDataUrl } from '@/utils/nativeModules/utils'
 
 const errorMessage = (reason: unknown) => {
   const code = reason instanceof Error ? reason.message : ''
-  if (code == 'login_required') return '未识别到有效登录凭证，请使用抖音 App 扫码，或粘贴包含 sessionid 的完整 Cookie'
+  if (code == 'login_required') return '未识别到有效登录凭证，请使用汽水音乐 App 扫码，或粘贴包含 sessionid 的完整 Cookie'
   if (code == 'restricted') return '平台请求过于频繁，请稍后再试'
   if (code == 'network') return '网络连接失败，请检查网络后重试'
   if (code == 'credential_storage') return '凭证保存失败，请确认已安装最新版本后重试'
@@ -22,7 +23,7 @@ export default ({ onConnected }: { onConnected: () => void }) => {
   const theme = useTheme()
   const { width } = useWindowDimensions()
   const [revision, setRevision] = useState(0)
-  const [qr, setQr] = useState<QishuiQr>()
+  const [qr, setQr] = useState<QishuiQr & { image: string }>()
   const [message, setMessage] = useState('正在获取二维码…')
   const [loading, setLoading] = useState(true)
   const [method, setMethod] = useState<'qr' | 'cookie'>('qr')
@@ -62,16 +63,18 @@ export default ({ onConnected }: { onConnected: () => void }) => {
       setQr(undefined)
       setMessage('正在获取二维码…')
       let code: QishuiQr
+      let image: string
       try {
         code = await createQishuiQrLogin(controller.signal)
+        image = await generateQrCodeDataUrl(code.scanUrl, 480)
       } catch {
         if (active) { setLoading(false); setMessage('二维码加载失败，请刷新重试') }
         return
       }
       if (!active) return
-      setQr(code)
+      setQr({ ...code, image })
       setLoading(false)
-      setMessage('请使用抖音 App 扫码并确认登录')
+      setMessage('请使用已登录的汽水音乐 App 扫码并确认登录')
       const poll = async() => {
         if (!active) return
         if (Date.now() >= code.expiresAt) {
@@ -184,7 +187,7 @@ export default ({ onConnected }: { onConnected: () => void }) => {
       <Button disabled={loading} onPress={() => { setRevision(value => value + 1) }} style={[styles.refresh, { backgroundColor: theme['q-surface-tint'] }]}>
         <Text color={theme['q-accent-text']}>刷新二维码</Text>
       </Button>
-      <Text size={12} color={theme['q-text-secondary']} style={styles.tip}>汽水音乐 PC 官方登录使用抖音 App 扫码授权。同一手机可先截图，再用抖音扫一扫识别相册中的二维码。</Text>
+      <Text size={12} color={theme['q-text-secondary']} style={styles.tip}>电脑端登录只支持已登录的汽水音乐 App 扫码，不能用抖音直接扫。同一手机可先截图，再用汽水音乐 App 扫一扫识别相册中的二维码；没有汽水音乐 App 时可改用 Cookie 登录。</Text>
     </>}
     {method == 'cookie' ? <Text size={13} accessibilityLiveRegion="polite" style={styles.tip}>{message}</Text> : null}
   </ScrollView>

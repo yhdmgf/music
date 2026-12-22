@@ -34,8 +34,26 @@ function load(file, deps = {}) {
 const policy = load(mobile ? 'src/utils/playbackPolicy.ts' : 'src/common/utils/playbackPolicy.ts')
 const streamProbe = load(mobile ? 'src/utils/audioStreamProbe.ts' : 'src/common/utils/audioStreamProbe.ts')
 
+test('随机播放避开最近两首，少于三首时取消限制', () => {
+  const tracks = ['a', 'b', 'c', 'd'].map(id => ({ id }))
+  assert.equal(policy.pickRandomTrackIndex(tracks, ['c', 'b'], () => 0), 0)
+  assert.equal(policy.pickRandomTrackIndex(tracks, ['c', 'b'], () => 0.99), 3)
+  assert.deepEqual(
+    tracks.map((_, index) => policy.pickRandomTrackIndex(tracks, ['c', 'b'], () => index / 4)),
+    [0, 0, 3, 3],
+  )
+  const three = tracks.slice(0, 3)
+  assert.equal(policy.pickRandomTrackIndex(three, ['c', 'b'], () => 0), 0)
+  assert.equal(policy.pickRandomTrackIndex(three, ['c', 'b'], () => 0.99), 0)
+  const two = tracks.slice(0, 2)
+  assert.equal(policy.pickRandomTrackIndex(two, ['b', 'a'], () => 0), 0)
+  assert.equal(policy.pickRandomTrackIndex(two, ['b', 'a'], () => 0.99), 1)
+  const duplicated = [{ id: 'a' }, { id: 'b' }, { id: 'a' }, { id: 'b' }]
+  assert.equal(policy.pickRandomTrackIndex(duplicated, ['b', 'a'], () => 0.99), 3)
+})
+
 test('平台顺序去重、过滤未知值并补齐，候选原数组不被修改', () => {
-  assert.deepEqual(Array.from(policy.fallbackPlatformOrder('kg,kg,invalid,tx')), ['kg', 'tx', 'wy', 'kw', 'mg'])
+  assert.deepEqual(Array.from(policy.fallbackPlatformOrder('kg,kg,invalid,tx')), ['kg', 'tx', 'wy', 'kw', 'mg', 'qs'])
   const items = Object.freeze([{ source: 'wy', id: 1 }, { source: 'kg', id: 2 }, { source: 'kg', id: 3 }])
   assert.deepEqual(Array.from(policy.orderFallbackCandidates(items, 'kg,wy'), item => item.id), [2, 3, 1])
   assert.equal(items[0].id, 1)
