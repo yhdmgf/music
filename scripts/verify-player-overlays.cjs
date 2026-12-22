@@ -376,7 +376,10 @@ test('安卓队列搜索保留原序号，普通、重复插播和下载歌曲�
     '@/store/player/state': player, '@/store/player/action': {}, '@/core/player/playInfo': { getList: () => tracks },
     '@/core/player/player': { playQueueIndex: at => { played.push(['list', at]) },
       playTempListByIndex: at => { played.push(['later', at]); return new Promise(resolve => { finish = resolve }) } },
-    '@/core/player/session': { playbackSession: { subscribe() {} } }, '@/utils/tools': { createStyle: value => value },
+    '@/core/player/session': { playbackSession: { subscribe() {} } }, '@/utils/tools': { createStyle: value => value, toast() {} },
+    '@/store/setting/hook': { useSettingValue: () => 'list' }, '@/core/common': { updateSetting() {} },
+    '@/config/constant': { MUSIC_TOGGLE_MODE_LIST: ['listLoop', 'random', 'list', 'singleLoop', 'none'] },
+    '../PlayModeMenu': { getPlayModeIcon: () => 'list-order', getPlayModeMessage: () => 'play_list_order', getShortModeLabel: label => label },
   }, { global: { app_event: events, state_event: events } })
   h.render(); h.ref.current.show()
   nodes(h.render()).find(node => node.props?.accessibilityLabel === 'list_search').props.onPress()
