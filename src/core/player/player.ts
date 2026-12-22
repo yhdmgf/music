@@ -1,4 +1,5 @@
 import { getFavoriteListId } from '@/core/localFavorite'
+import { MAX_PLAYER_CACHE_SIZE_MB } from '@/config/constant'
 import { playbackSession } from './session'
 import { getPosition, isInitialized, initial as playerInitial, isEmpty, setPause, setPlay, setResource, setStop, initTrackInfo } from '@/plugins/player'
 import {
@@ -532,10 +533,12 @@ const handlePlay = async() => {
   }
   if (!isInitialized()) {
     try {
+      const rawCacheSize = parseInt(String(settingState.setting['player.cacheSize'] ?? '0'), 10)
+      const cacheSize = Number.isFinite(rawCacheSize) ? Math.min(MAX_PLAYER_CACHE_SIZE_MB, Math.max(0, rawCacheSize)) : 0
       await withMusicRequestTimeout(playerInitial({
         volume: settingState.setting['player.volume'],
         playRate: settingState.setting['player.playbackRate'],
-        cacheSize: settingState.setting['player.cacheSize'] ? parseInt(settingState.setting['player.cacheSize']) : 0,
+        cacheSize,
         isHandleAudioFocus: settingState.setting['player.isHandleAudioFocus'],
         isEnableAudioOffload: settingState.setting['player.isEnableAudioOffload'],
       }), 14000, requestMsg.timeout)

@@ -719,6 +719,7 @@
   "setting_play_cache_size": "Maximum Cache Size (MB)",
   "setting_play_cache_size_no_cache": "Cache Disabled",
   "setting_play_cache_size_save_tip": "The cache is set and takes effect after restarting the app.",
+  "setting_play_cache_size_tip": "Default 1024 MB, maximum 102400 MB (100 GB). The cache never expires and is released only by clearing the cache or app data.",
   "setting_play_handle_audio_focus": "Automatically pause playback when other apps playing sound",
   "setting_play_handle_audio_focus_tip": "Take effect after restarting the app",
   "setting_play_lyric_transition": "Show translated lyrics",

@@ -2,12 +2,14 @@ import { memo, useMemo } from 'react'
 import { View } from 'react-native'
 
 import InputItem, { type InputItemProps } from '../../components/InputItem'
+import Text from '@/components/common/Text'
+import { MAX_PLAYER_CACHE_SIZE_MB } from '@/config/constant'
 import { createStyle, toast } from '@/utils/tools'
 import { useSettingValue } from '@/store/setting/hook'
 import { useI18n } from '@/lang'
 import { updateSetting } from '@/core/common'
 
-const MAX_SIZE = 1024 * 1024 * 1024
+const MAX_SIZE = MAX_PLAYER_CACHE_SIZE_MB
 export default memo(() => {
   const t = useI18n()
   const cacheSize = useSettingValue('player.cacheSize')
@@ -18,6 +20,7 @@ export default memo(() => {
   const size = useMemo(() => {
     let size: number | string = parseInt(cacheSize)
     if (size == 0 || Number.isNaN(size)) size = ''
+    else if (size > MAX_SIZE) size = MAX_SIZE
     return size.toString()
   }, [cacheSize])
 
@@ -40,6 +43,7 @@ export default memo(() => {
         onChanged={setSize}
         keyboardType="number-pad"
         placeholder={t('setting_play_cache_size_no_cache')} />
+      <Text size={12} style={styles.tip}>{t('setting_play_cache_size_tip')}</Text>
     </View>
   )
 })
@@ -47,6 +51,10 @@ export default memo(() => {
 const styles = createStyle({
   content: {
     marginTop: 10,
+  },
+  tip: {
+    marginTop: 6,
+    opacity: 0.7,
   },
 })
 

@@ -1,5 +1,6 @@
 import type { SearchType } from '@/store/search/state'
 
+export const MAX_PLAYER_CACHE_SIZE_MB = 100 * 1024
 export const HEADER_HEIGHT = 42
 export const LIST_ITEM_HEIGHT = 54
 export const LIST_SCROLL_POSITION_KEY = '__LIST_SCROLL_POSITION_KEY__'
