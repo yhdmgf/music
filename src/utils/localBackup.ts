@@ -14,7 +14,7 @@ export interface LocalBackup {
 }
 export const localBackupLimit = 32 * 1024 * 1024
 const record = (v: unknown): v is Record<string, unknown> => v != null && typeof v == 'object' && !Array.isArray(v)
-const sources = new Set(['local', 'tx', 'wy', 'kg', 'kw', 'mg', 'bi'])
+const sources = new Set(['local', 'tx', 'wy', 'kg', 'kw', 'mg', 'bi', 'qs'])
 const invalid = (): never => { throw Error('invalid_local_backup') }
 const track = (v: unknown): v is LX.Music.MusicInfo => record(v) && typeof v.id == 'string' && !!v.id &&
   typeof v.name == 'string' && typeof v.singer == 'string' && typeof v.source == 'string' && sources.has(v.source) && record(v.meta) &&

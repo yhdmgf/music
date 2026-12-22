@@ -9,6 +9,7 @@ import com.facebook.react.modules.core.DeviceEventManagerModule;
 public class LyricEvent {
   final String SET_VIEW_POSITION = "set-position";
   final String LYRIC_Line_PLAY = "lyric-line-play";
+  final String LOCK_CHANGE = "desktop-lyric-lock-change";
 
   private final ReactApplicationContext reactContext;
   LyricEvent(ReactApplicationContext reactContext) { this.reactContext = reactContext; }

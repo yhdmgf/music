@@ -9,6 +9,7 @@ import android.hardware.SensorManager;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
+import android.os.Looper;
 import android.util.DisplayMetrics;
 import android.util.Log;
 import android.view.Display;
@@ -16,7 +17,9 @@ import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.OrientationEventListener;
 import android.view.View;
+import android.view.ViewConfiguration;
 import android.view.WindowManager;
+import android.widget.Toast;
 
 import com.facebook.react.bridge.Arguments;
 import com.facebook.react.bridge.ReactApplicationContext;
@@ -51,6 +54,24 @@ public class LyricView extends Activity implements View.OnTouchListener {
   // private static boolean isVibrated = false;
 
   private boolean isLock = false;
+  private boolean longPressTriggered = false;
+  private boolean touchMoved = false;
+  private float downX = 0;
+  private float downY = 0;
+  private float latestX = 0;
+  private float latestY = 0;
+  private int touchSlop = 12;
+  private final Handler gestureHandler = new Handler(Looper.getMainLooper());
+  private final Runnable longPressRunnable = () -> {
+    if (textView == null) return;
+    longPressTriggered = true;
+    boolean nextLock = !isLock;
+    if (nextLock) lockView();
+    else unlockView();
+    lastX = latestX;
+    lastY = latestY;
+    Toast.makeText(reactContext, nextLock ? "桌面歌词已锁定，长按可解锁" : "桌面歌词已解锁，可拖动调整位置", Toast.LENGTH_SHORT).show();
+  };
   private boolean isSingleLine = false;
   private boolean isShowToggleAnima = false;
   private String unplayColor = "rgba(255, 255, 255, 1)";
@@ -116,10 +137,7 @@ public class LyricView extends Activity implements View.OnTouchListener {
       WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN |
       WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS;
 
-    if (isLock) {
-      flag = flag | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
-    }
-
+    // 锁定后仍保留触摸接收，用于长按解锁；普通单指拖动会在 onTouch 中被忽略。
     return flag;
   }
 
@@ -324,19 +342,10 @@ public class LyricView extends Activity implements View.OnTouchListener {
     //  ? WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
     //  : WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL;
     layoutParams.flags = getLayoutParamsFlags();
-    if (isLock) {
-      textView.setBackgroundColor(Color.TRANSPARENT);
-
-      // 修复 Android 12 的穿透点击问题
-      if (Build.VERSION.SDK_INT > Build.VERSION_CODES.R) {
-        layoutParams.alpha = 0.8f;
-      }
-    } else {
-      textView.setBackgroundResource(R.drawable.rounded_corner);
-
-      if (Build.VERSION.SDK_INT > Build.VERSION_CODES.R) {
-        layoutParams.alpha = 1.0f;
-      }
+    // 悬浮歌词始终透明，不再绘制黑色半透明底。
+    textView.setBackgroundColor(Color.TRANSPARENT);
+    if (Build.VERSION.SDK_INT > Build.VERSION_CODES.R) {
+      layoutParams.alpha = isLock ? 0.8f : 1.0f;
     }
 
     // TYPE_SYSTEM_ALERT  系统提示,它总是出现在应用程序窗口之上
@@ -417,67 +426,68 @@ public class LyricView extends Activity implements View.OnTouchListener {
     windowManager.updateViewLayout(textView, layoutParams);
   }
 
-  @Override
-  public boolean onTouch(View v, MotionEvent event) {
+  private void sendLockEvent(boolean locked) {
+    WritableMap params = Arguments.createMap();
+    params.putBoolean("isLock", locked);
+    lyricEvent.sendEvent(lyricEvent.LOCK_CHANGE, params);
+  }
+
+  private void moveWindowTo(float rawX, float rawY) {
     int maxX = maxWidth - layoutParams.width;
     int maxY = maxHeight - layoutParams.height;
+    tranX = rawX - lastX;
+    tranY = rawY - lastY;
+    int x = layoutParams.x + (int) tranX;
+    if (x < 0) x = 0;
+    else if (x > maxX) x = maxX;
+    int y = layoutParams.y + (int) tranY;
+    if (y < 0) y = 0;
+    else if (y > maxY) y = maxY;
+    layoutParams.x = x;
+    layoutParams.y = y;
+    windowManager.updateViewLayout(textView, layoutParams);
+    lastX = rawX;
+    lastY = rawY;
+  }
 
-    switch (event.getAction()){
+  @Override
+  public boolean onTouch(View v, MotionEvent event) {
+    switch (event.getAction()) {
       case MotionEvent.ACTION_DOWN:
-        // 获取按下时的X，Y坐标
+        touchSlop = ViewConfiguration.get(reactContext).getScaledTouchSlop();
         lastX = event.getRawX();
         lastY = event.getRawY();
-
+        downX = lastX;
+        downY = lastY;
+        latestX = lastX;
+        latestY = lastY;
         preY = lastY;
+        touchMoved = false;
+        longPressTriggered = false;
+        gestureHandler.removeCallbacks(longPressRunnable);
+        gestureHandler.postDelayed(longPressRunnable, 550);
         break;
       case MotionEvent.ACTION_MOVE:
-        // 获取移动时的X，Y坐标
-        nowX = event.getRawX();
-        nowY = event.getRawY();
-        if (preY == 0){
-          preY = nowY;
+        latestX = event.getRawX();
+        latestY = event.getRawY();
+        if (!longPressTriggered) {
+          if (!touchMoved && (Math.abs(latestX - downX) > touchSlop || Math.abs(latestY - downY) > touchSlop)) {
+            touchMoved = true;
+            gestureHandler.removeCallbacks(longPressRunnable);
+          }
+          if (isLock || !touchMoved) break;
+          moveWindowTo(latestX, latestY);
+        } else if (!isLock) {
+          // 长按解锁后手指不抬起即可直接继续拖动。
+          moveWindowTo(latestX, latestY);
         }
-        // 计算XY坐标偏移量
-        tranX = nowX - lastX;
-        tranY = nowY - lastY;
-
-        int x = layoutParams.x + (int)tranX;
-        if (x < 0) x = 0;
-        else if (x > maxX) x = maxX;
-        int y = layoutParams.y + (int)tranY;
-        if (y < 0) y = 0;
-        else if (y > maxY) y = maxY;
-
-        // 移动悬浮窗
-        layoutParams.x = x;
-        layoutParams.y = y;
-        //更新悬浮窗位置
-        windowManager.updateViewLayout(textView, layoutParams);
-        //记录当前坐标作为下一次计算的上一次移动的位置坐标
-        lastX = nowX;
-        lastY = nowY;
         break;
       case MotionEvent.ACTION_UP:
-        // float dy = nowY - preY;
-        // Log.d("Lyric","dy: " + dy);
-        // if (isVibrated){
-        //   if (dy > 10){
-        //     //down
-        //     actions(AppHolder.actions[3]);
-        //   }else if (dy<-10){
-        //     //up
-        //     actions(AppHolder.actions[4]);
-        //   }else {
-        //     //longClick
-        //     actions(AppHolder.actions[2]);
-        //   }
-        //   isVibrated =false;
-        // }
-        //根据移动的位置来判断
-        // dy = 0;
+      case MotionEvent.ACTION_CANCEL:
+        gestureHandler.removeCallbacks(longPressRunnable);
         tranY = 0;
-        float percentageX = (float)layoutParams.x / (float) maxWidth * 100f;
-        float percentageY = (float)layoutParams.y / (float) maxHeight * 100f;
+        float percentageX = (float) layoutParams.x / (float) maxWidth * 100f;
+        float percentageY = (float) layoutParams.y / (float) maxHeight * 100f;
         if (percentageX != prevViewPercentageX || percentageY != prevViewPercentageY) {
           prevViewPercentageX = percentageX / 100f;
           prevViewPercentageY = percentageY / 100f;
@@ -489,27 +499,29 @@ public class LyricView extends Activity implements View.OnTouchListener {
   }
 
   public void lockView() {
+    boolean changed = !isLock;
     isLock = true;
     if (windowManager == null || textView == null) return;
     layoutParams.flags = getLayoutParamsFlags();
-
     if (Build.VERSION.SDK_INT > Build.VERSION_CODES.R) {
       layoutParams.alpha = 0.8f;
     }
     textView.setBackgroundColor(Color.TRANSPARENT);
     windowManager.updateViewLayout(textView, layoutParams);
+    if (changed) sendLockEvent(true);
   }
 
   public void unlockView() {
+    boolean changed = isLock;
     isLock = false;
     if (windowManager == null || textView == null) return;
     layoutParams.flags = getLayoutParamsFlags();
-
     if (Build.VERSION.SDK_INT > Build.VERSION_CODES.R) {
       layoutParams.alpha = 1.0f;
     }
-    textView.setBackgroundResource(R.drawable.rounded_corner);
+    textView.setBackgroundColor(Color.TRANSPARENT);
     windowManager.updateViewLayout(textView, layoutParams);
+    if (changed) sendLockEvent(false);
   }
 
   public void setColor(String unplayColor, String playedColor, String shadowColor) {

@@ -1,5 +1,5 @@
 /** 换源策略只调整候选顺序，不改变脚本授权或歌曲匹配规则。 */
-export const FALLBACK_PLATFORMS = ['wy', 'tx', 'kg', 'kw', 'mg'] as const
+export const FALLBACK_PLATFORMS = ['wy', 'tx', 'kg', 'kw', 'mg', 'qs'] as const
 export const fallbackPlatformOrder = (value: string): string[] => [...new Set([
   ...value.split(',').filter(source => FALLBACK_PLATFORMS.some(item => item == source)),
   ...FALLBACK_PLATFORMS,

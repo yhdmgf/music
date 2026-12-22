@@ -64,7 +64,7 @@ const restoreTask = (key: string, value: unknown): DownloadTaskInfo | null => {
   const row = value as DownloadTaskInfo
   const validQuality = (q: LX.Quality) => ['128k', '192k', '320k', 'flac', 'flac24bit', 'ape', 'wav'].includes(q)
   if (!row?.musicInfo?.meta || typeof row.id != 'string' || taskKey(row.id) != key ||
-    !['tx', 'wy', 'kw', 'kg', 'mg', 'bi'].includes(row.musicInfo.source) || !validQuality(row.quality) ||
+    !['tx', 'wy', 'kw', 'kg', 'mg', 'bi', 'qs'].includes(row.musicInfo.source) || !validQuality(row.quality) ||
     !validQuality(row.requestedQuality) || typeof row.fileName != 'string' || !['completed', 'error', 'run', 'waiting'].includes(row.status)) return null
   const completed = row.status == 'completed'
   if (completed && (typeof row.filePath != 'string' || !row.filePath.startsWith('/') || !row.filePath.endsWith('/' + row.fileName) ||

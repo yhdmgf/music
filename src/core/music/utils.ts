@@ -331,6 +331,28 @@ interface RouteFailures {
   scripts: Map<LX.Source, Set<string>>
 }
 
+const getQsSdkMusicUrl = async(musicInfo: LX.Music.MusicInfoOnline, quality: LX.Quality, allowQualityFallback: boolean, signal?: AbortSignal) => {
+  let lastError: unknown
+  const candidates = allowQualityFallback ? getPlayQualityCandidates(quality, musicInfo) : [quality]
+  for (const targetQuality of candidates) {
+    if (signal?.aborted) throw new Error(requestMsg.cancelRequest)
+    try {
+      const request = musicSdk.qs.getMusicUrl(toOldMusicInfo(musicInfo), targetQuality)
+      const result = await withTimeout(request.promise as Promise<{ url: string, type: LX.Quality }>, URL_TIMEOUT_MS, requestMsg.timeout, {
+        signal,
+        onCancel: () => { request.canceleFn?.() },
+      })
+      if (!result?.url?.trim() || isFailedPlaybackUrl(result.url)) throw new Error(requestMsg.unachievable)
+      if (!allowQualityFallback && result.type != quality) throw new Error('requested quality unavailable')
+      return { url: result.url, quality: result.type || targetQuality, isFromCache: false }
+    } catch (error: any) {
+      if (signal?.aborted) throw new Error(requestMsg.cancelRequest)
+      lastError = error
+    }
+  }
+  throw lastError instanceof Error ? lastError : new Error(requestMsg.unachievable)
+}
+
 const resolveSongRoutes = async(musicInfo: LX.Music.MusicInfoOnline, quality: LX.Quality, isRefresh: boolean, signal: AbortSignal | undefined, allowQualityFallback: boolean, onSwitchBackup?: () => void, failures?: RouteFailures) => {
   const custom = isCustomApiSource()
   const unavailable = failures?.scripts.get(musicInfo.source) ?? new Set<string>()
@@ -342,6 +364,13 @@ const resolveSongRoutes = async(musicInfo: LX.Music.MusicInfoOnline, quality: LX
   const api = async(scope: UserApiProviderScope, routeSignal?: AbortSignal) => ({
     musicInfo, ...await getApiMusicUrl(musicInfo, quality, isRefresh, routeSignal, scope, allowQualityFallback, unavailable),
   })
+  if (musicInfo.source === 'qs') {
+    try {
+      return { musicInfo, ...await getQsSdkMusicUrl(musicInfo, quality, allowQualityFallback, signal), isFromCache: false }
+    } catch (error) {
+      if (signal?.aborted === true || (error as Error)?.message === requestMsg.cancelRequest) throw error
+    }
+  }
   if (custom && !settingState.setting['common.apiPreferQuality'] && settingState.setting['common.apiBackupSources']?.length) {
     return resolveWithSlowBackup({
       signal,

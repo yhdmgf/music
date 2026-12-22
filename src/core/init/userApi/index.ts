@@ -1,8 +1,10 @@
+import RNFS from 'react-native-fs'
 import { type InitParams, onScriptAction, type UpdateInfoParams } from '@/utils/nativeModules/userApi'
 import { applyUserApiUpdateAlert, log, setUserApiList, setUserApiStatus, updateUserApisFromUrls } from '@/core/userApi'
 import settingState from '@/store/setting/state'
 import { requestUserApi, cancelUserApiRequest, handleUserApiRuntimeEvent, pruneUserApiRuntimes } from '@/core/userApiRuntime'
-import { getUserApiList } from '@/utils/data'
+import { addUserApi, getUserApiList } from '@/utils/data'
+import { updateSetting } from '@/core/common'
 import { isDirectUserApiScriptUrl } from '@/utils/userApiImport'
 import { confirmDialog, openUrl, tipDialog, toast } from '@/utils/tools'
 
@@ -196,7 +198,19 @@ export default async(setting: LX.AppSetting) => {
   global.state_event.on('configUpdated', keys => {
     if (keys.includes('common.apiBackupSources')) pruneUserApiRuntimes()
   })
-  const list = await getUserApiList()
+  let list = await getUserApiList()
+  if (!list.length) {
+    try {
+      const script = await (RNFS as unknown as { readFileAssets: (path: string, encoding: string) => Promise<string> }).readFileAssets('script/default-source.js', 'utf8')
+      if (script) {
+        const api = await addUserApi(script)
+        list = [api]
+        if (!settingState.setting['common.apiSource']) updateSetting({ 'common.apiSource': api.id })
+      }
+    } catch (error) {
+      console.log('load default source failed', error)
+    }
+  }
   setUserApiList(list)
   const autoIds = list.filter(api => api.autoUpdate && api.sourceUrl).map(api => api.id)
   if (autoIds.length) {

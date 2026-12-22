@@ -36,7 +36,7 @@ function harness() {
   } } })
   const sdk = load('src/utils/musicSdk/index.js', {
     '../musicRequest': timeout, './api-source': {}, './bi': platform('bi'), './xm': {}, './tx': platform('tx'),
-    './kw': platform('kw'), './kg': platform('kg'), './wy': platform('wy'), './mg': platform('mg'),
+    './kw': platform('kw'), './kg': platform('kg'), './wy': platform('wy'), './mg': platform('mg'), './qs': {},
   })
   const api = load('src/core/music/utils.ts', {
     '@/utils/musicRequest': timeout, '@/utils/message': { requestMsg }, '@/utils/musicSdk': sdk,

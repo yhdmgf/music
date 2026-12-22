@@ -135,6 +135,7 @@ const ntbTypeBySource: Record<string, string> = {
   tx: 'QQ',
   kw: '酷我',
   mg: '咪咕',
+  qs: '汽水',
   local: '本地',
 }
 const sourceByNtbType: Record<string, LX.OnlineSource | 'local'> = {
@@ -143,6 +144,7 @@ const sourceByNtbType: Record<string, LX.OnlineSource | 'local'> = {
   QQ: 'tx',
   酷我: 'kw',
   咪咕: 'mg',
+  汽水: 'qs',
   本地: 'local',
 }
 
@@ -164,7 +166,7 @@ const toNtbSong = (song: LX.Music.MusicInfo): Record<string, unknown> => {
   const rawId = song.source == 'kg'
     ? String(meta.hash ?? meta.songId ?? song.id)
     : String(meta.songId ?? song.id)
-  const id = rawId.replace(/^(wy|tx|kw|kg|mg|bi)_/, '')
+  const id = rawId.replace(/^(wy|tx|kw|kg|mg|bi|qs)_/, '')
   const localPath = song.source == 'local' ? String(meta.filePath ?? '') : ''
   return {
     album: String(meta.albumName ?? ''),
@@ -265,7 +267,7 @@ const fromNtbSong = (input: unknown): LX.Music.MusicInfo | null => {
     id: `${source}_${idValue}`,
     name,
     singer,
-    source: source as 'wy' | 'kw',
+    source: source as 'wy' | 'kw' | 'qs',
     interval,
     meta: baseMeta,
   }

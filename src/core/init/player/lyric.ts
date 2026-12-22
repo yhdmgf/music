@@ -1,8 +1,9 @@
 import { enableStatusBarLyric } from '@/core/statusBarLyric'
 import { init as initLyricPlayer, toggleTranslation, toggleRoma, play, pause, seek, stop, setLyric, setPlaybackRate } from '@/core/lyric'
 import { updateSetting } from '@/core/common'
-import { onDesktopLyricPositionChange, showDesktopLyric, onLyricLinePlay, showRemoteLyric } from '@/core/desktopLyric'
+import { onDesktopLyricPositionChange, onDesktopLyricLockChange, showDesktopLyric, onLyricLinePlay, showRemoteLyric } from '@/core/desktopLyric'
 import playerState from '@/store/player/state'
+import settingState from '@/store/setting/state'
 import { updateNowPlayingTitles } from '@/plugins/player/utils'
 import { setLastLyric } from '@/core/player/playInfo'
 
@@ -49,6 +50,9 @@ export default async(setting: LX.AppSetting) => {
       'desktopLyric.position.x': position.x,
       'desktopLyric.position.y': position.y,
     })
+  })
+  onDesktopLyricLockChange(isLock => {
+    if (settingState.setting['desktopLyric.isLock'] !== isLock) updateSetting({ 'desktopLyric.isLock': isLock })
   })
   onLyricLinePlay(({ text, extendedLyrics }) => {
     if (!text && !playerState.isPlay) {

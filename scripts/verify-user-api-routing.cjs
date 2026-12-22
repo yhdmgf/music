@@ -370,6 +370,7 @@ test('单个平台搜索超时或返回坏数据时，其他平台匹配的歌�
     './kg': { musicSearch: { search: () => new Promise(() => {}) } },
     './mg': { musicSearch: { search: () => ({ list: 'bad' }) } },
     './wy': { musicSearch: { search: () => ({ list: [null, result] }) } },
+    './qs': {},
   })
   const matches = await sdk.findMusic({ name: '测试', singer: '', source: 'tx', interval: '03:15' })
   assert.equal(matches.length, 1)
