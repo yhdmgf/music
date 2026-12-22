@@ -1,5 +1,5 @@
-<p align="center"><img src="./doc/images/icon.png" width="104" alt="悦听 YueYin 图标"></p>
-<h1 align="center">悦听 YueYin</h1>
+<p align="center"><img src="./doc/images/icon.png" width="104" alt="Q-music 图标"></p>
+<h1 align="center">Q-music Android</h1>
 <p align="center">在手机、平板和车机上，继续听自己喜欢的音乐。</p>
 <p align="center">
   <a href="https://github.com/yhdmgf/music/releases/latest"><strong>下载 APK</strong></a> ·
