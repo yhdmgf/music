@@ -99,7 +99,7 @@ public class LyricView extends Activity implements View.OnTouchListener {
       else unlockView();
       lastX = latestX;
       lastY = latestY;
-      Toast.makeText(reactContext, nextLock ? "桌面歌词已锁定，长按可解锁" : "桌面歌词已解锁，可拖动调整位置", Toast.LENGTH_SHORT).show();
+      Toast.makeText(reactContext, nextLock ? "桌面歌词已锁定，点击将穿透；可在播放页或设置中解锁" : "桌面歌词已解锁，可拖动调整位置", Toast.LENGTH_SHORT).show();
     };
   }
 
@@ -138,7 +138,10 @@ public class LyricView extends Activity implements View.OnTouchListener {
       WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN |
       WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS;
 
-    // 锁定后仍保留触摸接收，用于长按解锁；普通单指拖动会在 onTouch 中被忽略。
+    // 锁定后不接收触摸，让点击事件穿透到下方应用；解锁可通过播放页或设置中的锁定开关完成。
+    if (isLock) {
+      flag = flag | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
+    }
     return flag;
   }
 
@@ -453,6 +456,7 @@ public class LyricView extends Activity implements View.OnTouchListener {
 
   @Override
   public boolean onTouch(View v, MotionEvent event) {
+    if (isLock) return false;
     switch (event.getAction()) {
       case MotionEvent.ACTION_DOWN:
         touchSlop = ViewConfiguration.get(reactContext).getScaledTouchSlop();
@@ -502,6 +506,7 @@ public class LyricView extends Activity implements View.OnTouchListener {
   public void lockView() {
     boolean changed = !isLock;
     isLock = true;
+    gestureHandler.removeCallbacks(longPressRunnable);
     if (windowManager == null || textView == null) return;
     layoutParams.flags = getLayoutParamsFlags();
     if (Build.VERSION.SDK_INT > Build.VERSION_CODES.R) {
@@ -515,6 +520,7 @@ public class LyricView extends Activity implements View.OnTouchListener {
   public void unlockView() {
     boolean changed = isLock;
     isLock = false;
+    gestureHandler.removeCallbacks(longPressRunnable);
     if (windowManager == null || textView == null) return;
     layoutParams.flags = getLayoutParamsFlags();
     if (Build.VERSION.SDK_INT > Build.VERSION_CODES.R) {
