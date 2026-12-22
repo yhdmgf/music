@@ -1,13 +1,16 @@
-import RNFS from 'react-native-fs'
 import { type InitParams, onScriptAction, type UpdateInfoParams } from '@/utils/nativeModules/userApi'
 import { applyUserApiUpdateAlert, log, setUserApiList, setUserApiStatus, updateUserApisFromUrls } from '@/core/userApi'
 import settingState from '@/store/setting/state'
 import { requestUserApi, cancelUserApiRequest, handleUserApiRuntimeEvent, pruneUserApiRuntimes } from '@/core/userApiRuntime'
-import { addUserApi, getUserApiList } from '@/utils/data'
+import { addUserApi, getUserApiList, removeUserApi as removeUserApiFromStore, updateUserApiMeta } from '@/utils/data'
 import { updateSetting } from '@/core/common'
-import { isDirectUserApiScriptUrl } from '@/utils/userApiImport'
+import { fetchUserApiScript, isDirectUserApiScriptUrl } from '@/utils/userApiImport'
+import { httpFetch } from '@/utils/request'
 import { confirmDialog, openUrl, tipDialog, toast } from '@/utils/tools'
 
+
+const DEFAULT_USER_API_URL = 'https://raw.githubusercontent.com/yhdmgf/music/main/sources/xinghai-music-source.js'
+const LEGACY_DEFAULT_USER_API_NAMES = ['听风落雪音源，修复', '听风（分享版）']
 
 export default async(setting: LX.AppSetting) => {
   const sendUserApiRequest = async(data: LX.UserApi.UserApiRequestParams) => requestUserApi(settingState.setting['common.apiSource'], data).promise
@@ -199,12 +202,20 @@ export default async(setting: LX.AppSetting) => {
     if (keys.includes('common.apiBackupSources')) pruneUserApiRuntimes()
   })
   let list = await getUserApiList()
-  if (!list.length) {
+  const legacyIds = list.filter(api => !api.sourceUrl && LEGACY_DEFAULT_USER_API_NAMES.includes(api.name)).map(api => api.id)
+  let shouldEnsureDefault = !list.length
+  if (legacyIds.length) {
+    const wasSelected = legacyIds.includes(settingState.setting['common.apiSource'])
+    list = await removeUserApiFromStore(legacyIds)
+    shouldEnsureDefault = true
+    if (wasSelected) updateSetting({ 'common.apiSource': '' })
+  }
+  if (shouldEnsureDefault) {
     try {
-      const script = await (RNFS as unknown as { readFileAssets: (path: string, encoding: string) => Promise<string> }).readFileAssets('script/default-source.js', 'utf8')
+      const script = await fetchUserApiScript(url => httpFetch(url), DEFAULT_USER_API_URL)
       if (script) {
-        const api = await addUserApi(script)
-        list = [api]
+        const api = await addUserApi(script, DEFAULT_USER_API_URL)
+        list = await updateUserApiMeta(api.id, { autoUpdate: true })
         if (!settingState.setting['common.apiSource']) updateSetting({ 'common.apiSource': api.id })
       }
     } catch (error) {
