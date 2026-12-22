@@ -48,6 +48,27 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Configure release signing
+        shell: bash
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -e
+          if [ -z "$ANDROID_KEYSTORE_BASE64" ]; then
+            echo "Missing ANDROID_KEYSTORE_BASE64 secret"
+            exit 1
+          fi
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > android/app/qmusic-release.keystore
+          {
+            echo "storeFile=app/qmusic-release.keystore"
+            echo "storePassword=$ANDROID_KEYSTORE_PASSWORD"
+            echo "keyAlias=$ANDROID_KEY_ALIAS"
+            echo "keyPassword=$ANDROID_KEY_PASSWORD"
+          } > android/keystore.properties
+
       - name: Build arm64-v8a release APK
         run: npm run pack:android
 
@@ -58,6 +79,8 @@ jobs:
           echo "APK=$APK"
           unzip -l "$APK" | grep -E "lib/" | awk '{print $4}' | cut -d/ -f2 | sort -u
           ls -lh "$APK"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$APK"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | head -n 1 | grep -q "name='io.github.nshpiter.qmusic.mobile'"
 
       - name: Upload APK
         uses: actions/upload-artifact@v4

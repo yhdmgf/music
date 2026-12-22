@@ -175,7 +175,7 @@ android {
     }
     buildTypes {
         debug {
-            signingConfig signingConfigs.debug
+            signingConfig hasReleaseSigningConfig ? signingConfigs.release : signingConfigs.debug
         }
         release {
             // Caution! In production, you need to generate your own keystore file.
@@ -186,11 +186,11 @@ android {
             signingConfig hasReleaseSigningConfig ? signingConfigs.release : signingConfigs.debug
         }
         standalone {
-            // 可直接侧载的本地测试包：内置 JS bundle，但仍使用 debug keystore。
+            // 可直接侧载的本地测试包：内置 JS bundle，有正式签名时同样使用正式签名。
             initWith release
             debuggable false
             minifyEnabled true
-            signingConfig signingConfigs.debug
+            signingConfig hasReleaseSigningConfig ? signingConfigs.release : signingConfigs.debug
             matchingFallbacks = ['release']
         }
     }
