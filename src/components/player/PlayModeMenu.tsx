@@ -62,7 +62,7 @@ export const getPlayModeIcon = (mode: PlayModeValue): string => {
   }
 }
 
-const getShortModeLabel = (rawLabel: string, mode: PlayModeValue): string => {
+export const getShortModeLabel = (rawLabel: string, mode: PlayModeValue): string => {
   if (mode == MUSIC_TOGGLE_MODE.listLoop && rawLabel == '列表循环播放') return '列表循环'
   if (mode == MUSIC_TOGGLE_MODE.singleLoop && rawLabel == '单曲循环播放') return '单曲循环'
   if (mode == MUSIC_TOGGLE_MODE.none && rawLabel == '禁用歌曲切换') return '播完暂停'

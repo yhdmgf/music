@@ -20,6 +20,10 @@ import playerActions from '@/store/player/action'
 import { Icon } from '@/components/common/Icon'
 import PlayingWave from '../PlayingWave'
 import { Q_TOUCH_HIT_SLOP, Q_UI } from '@/theme/ui'
+import { useSettingValue } from '@/store/setting/hook'
+import { updateSetting } from '@/core/common'
+import { MUSIC_TOGGLE_MODE_LIST } from '@/config/constant'
+import { getPlayModeIcon, getPlayModeMessage, getShortModeLabel } from '../PlayModeMenu'
 
 export interface PlayQueueType {
   show: () => void
@@ -72,6 +76,7 @@ const PlayQueue = forwardRef<PlayQueueType>((_, ref) => {
   const playInfo = usePlayInfo()
   const playMusicInfo = usePlayMusicInfo()
   const isPlay = useIsPlay()
+  const togglePlayMethod = useSettingValue('player.togglePlayMethod')
   const theme = useTheme()
   const [visible, setVisible] = useState(false)
   const [sheetHeight, setSheetHeight] = useState(680)
@@ -144,6 +149,15 @@ const PlayQueue = forwardRef<PlayQueueType>((_, ref) => {
       }
     } catch { toast(t('queue_play_failed')) } finally { pendingPlay.current = false; setBusyKey('') }
   }
+  const cyclePlayMode = () => {
+    let index = MUSIC_TOGGLE_MODE_LIST.indexOf(togglePlayMethod)
+    if (++index >= MUSIC_TOGGLE_MODE_LIST.length) index = 0
+    const mode = MUSIC_TOGGLE_MODE_LIST[index]
+    updateSetting({ 'player.togglePlayMethod': mode })
+    toast(t(getPlayModeMessage(mode)))
+  }
+  const playModeIcon = getPlayModeIcon(togglePlayMethod)
+  const playModeLabel = getShortModeLabel(t(getPlayModeMessage(togglePlayMethod)), togglePlayMethod)
   const editQueue = async(row?: Row) => {
     if (pendingPlay.current) return
     pendingPlay.current = true; setBusyKey(row?.key ?? 'clear')
@@ -181,6 +195,10 @@ const PlayQueue = forwardRef<PlayQueueType>((_, ref) => {
           <Text size={11} style={styles.countText} color={theme['q-accent-text']}>{rows.length}</Text>
         </View>
       </View>
+      {rows.length > 0 && <Button accessibilityLabel={playModeLabel} onPress={cyclePlayMode} style={[styles.modeButton, { backgroundColor: theme['q-surface-tint'] }]}>
+        <Icon accessible={false} name={playModeIcon} rawSize={14} color={theme['q-accent-text']} />
+        <Text size={11} numberOfLines={1} style={styles.modeText} color={theme['q-accent-text']}>{playModeLabel}</Text>
+      </Button>}
       {rows.length > 0 && <Button accessibilityLabel={t('list_search')} onPress={() => { pendingScroll.current = false; setSorting(false); setSearching(true) }} style={styles.iconButton}><Icon name="search-2" rawSize={19} color={theme['q-text-secondary']} /></Button>}
       <Button accessibilityLabel={t('close')} onPress={close} style={styles.iconButton}><Icon name="close" rawSize={20} color={theme['q-text-secondary']} /></Button>
     </View>}
@@ -242,6 +260,8 @@ const styles = createStyle({
   countBadge: { minWidth: 24, paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999, alignItems: 'center' },
   countText: { fontWeight: '700', fontVariant: ['tabular-nums'] },
   iconButton: { width: 42, height: 42, borderRadius: 12, justifyContent: 'center', alignItems: 'center' },
+  modeButton: { maxWidth: 112, height: 32, paddingHorizontal: 9, borderRadius: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, flexShrink: 1, minWidth: 0 },
+  modeText: { fontWeight: '600', flexShrink: 1 },
   cancel: { minHeight: 42, paddingHorizontal: 8, borderRadius: 12, justifyContent: 'center', alignItems: 'center' },
   cancelText: { fontWeight: '600' },
   toolbarWrap: { paddingHorizontal: 16, paddingBottom: 10, gap: 8, borderBottomWidth: 0.5 },

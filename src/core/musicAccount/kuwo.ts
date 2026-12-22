@@ -20,6 +20,19 @@ const getCookieValue = (cookies: Record<string, string>, ...names: string[]) => 
 const safeDecode = (value: string): string => {
   if (!value) return ''
   let result = value
+  for (let round = 0; round < 3; round++) {
+    if (!/%[0-9a-fA-F]{2}/.test(result)) break
+    try {
+      const decoded = decodeURIComponent(result)
+      if (decoded == result) break
+      result = decoded
+    } catch {
+      break
+    }
+  }
+  result = result
+    .replace(/%u([0-9a-fA-F]{4})/g, (_, hex: string) => String.fromCharCode(parseInt(hex, 16)))
+    .replace(/\\u([0-9a-fA-F]{4})/g, (_, hex: string) => String.fromCharCode(parseInt(hex, 16)))
   try {
     result = decodeName(result)
   } catch {}

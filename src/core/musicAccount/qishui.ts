@@ -177,16 +177,17 @@ export interface QishuiQr {
 // 官方下发的 qrcode_index_url 指向已下线的网页，App 认的是同 token 的 PC 扫码唤起地址。
 export const buildQishuiScanUrl = (indexUrl: string, fallbackToken?: string): string => {
   let token = ''
-  try {
-    token = new URL(String(indexUrl || '')).searchParams.get('token') || ''
-  } catch {}
+  const match = /[?&]token=([^&#]*)/.exec(String(indexUrl || ''))
+  if (match?.[1]) {
+    try {
+      token = decodeURIComponent(match[1].replace(/\+/g, ' '))
+    } catch {
+      token = match[1]
+    }
+  }
   if (!token) token = String(fallbackToken || '').trim()
   if (!token) throw new Error('unavailable')
-  const target = new URL(QISHUI_SCAN_LOGIN_URL)
-  target.searchParams.set('token', token)
-  target.searchParams.set('os', 'Windows')
-  target.searchParams.set('computer_name', 'Windows-PC')
-  return target.toString().replace(/\+/g, '%20')
+  return `${QISHUI_SCAN_LOGIN_URL}?token=${encodeURIComponent(token)}&os=Windows&computer_name=Windows-PC`
 }
 
 export const createQishuiQrLogin = async(signal?: AbortSignal): Promise<QishuiQr> => {

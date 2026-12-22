@@ -42,6 +42,18 @@ test('汽水扫码地址改为 App 识别的 PC 扫码路由，不使用已下�
   assert.throws(() => qishui.buildQishuiScanUrl('not a url'))
 })
 
+test('酷我昵称支持双重编码与 %uXXXX 转义，不再显示乱码', () => {
+  const kuwo = load('src/core/musicAccount/kuwo.ts', {
+    '@/utils/request': { httpFetch: () => null },
+    '@/utils': { decodeName: value => value, toNewMusicInfo: value => value },
+    '@/utils/musicSdk/kw/songList': {},
+    './cookies': { buildCookieHeader: () => '' },
+  })
+  assert.equal(kuwo.getKuwoLoginInfo({ userid: '1', uname3: '%25u51C4%25u51C9' }).nickname, '凄凉')
+  assert.equal(kuwo.getKuwoLoginInfo({ userid: '1', uname3: '%u6D4B%u8BD5' }).nickname, '测试')
+  assert.equal(kuwo.getKuwoLoginInfo({ userid: '1', uname3: '%25E6%25B5%258B%25E8%25AF%2595' }).nickname, '测试')
+})
+
 test('B 站凭据只使用原生加密存储，退出使旧登录失效，清除失败可重试', async () => {
   const modules = {}
   let stored = null, canClear = false
