@@ -100,7 +100,7 @@ def getNpmPackageJson() {
 def npmPackageJson = getNpmPackageJson()
 def verCode = npmPackageJson["versionCode"]
 def verName = npmPackageJson["version"]
-def applicationName = "YueYin-android"
+def applicationName = "Q-music-android"
 def uploadSigningPropertyNames = [
     'MYAPP_UPLOAD_STORE_FILE',
     'MYAPP_UPLOAD_STORE_PASSWORD',
