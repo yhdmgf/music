@@ -100,7 +100,7 @@ def getNpmPackageJson() {
 def npmPackageJson = getNpmPackageJson()
 def verCode = npmPackageJson["versionCode"]
 def verName = npmPackageJson["version"]
-def applicationName = "Q-music-android"
+def applicationName = "MusmuMusic-android"
 def uploadSigningPropertyNames = [
     'MYAPP_UPLOAD_STORE_FILE',
     'MYAPP_UPLOAD_STORE_PASSWORD',
@@ -182,7 +182,8 @@ android {
             // see https://reactnative.dev/docs/signed-apk-android.
             minifyEnabled enableProguardInReleaseBuilds
             proguardFiles getDefaultProguardFile("proguard-android.txt"), "proguard-rules.pro"
-            signingConfig hasReleaseSigningConfig ? signingConfigs.release : null
+            // 未提供正式签名时回退使用 debug keystore，方便直接侧载发布
+            signingConfig hasReleaseSigningConfig ? signingConfigs.release : signingConfigs.debug
         }
         standalone {
             // 可直接侧载的本地测试包：内置 JS bundle，但仍使用 debug keystore。
@@ -215,17 +216,6 @@ android {
             }
 
         }
-    }
-}
-
-gradle.taskGraph.whenReady { taskGraph ->
-    def requestsReleaseBuild = taskGraph.allTasks.any {
-        it.project == project && it.name.toLowerCase().contains('release')
-    }
-    if (requestsReleaseBuild && !hasReleaseSigningConfig) {
-        throw new GradleException(
-                'Release signing is not configured. Use assembleStandalone for sideload testing, or configure android/keystore.properties.'
-        )
     }
 }
 

@@ -47,13 +47,13 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Build arm64-v8a standalone APK
-        run: npm run pack:android:standalone
+      - name: Build arm64-v8a release APK
+        run: npm run pack:android
 
       - name: Verify APK only contains arm64-v8a
         run: |
           set -e
-          APK=$(ls android/app/build/outputs/apk/standalone/*.apk | head -n 1)
+          APK=$(ls android/app/build/outputs/apk/release/*.apk | head -n 1)
           echo "APK=$APK"
           unzip -l "$APK" | grep -E "lib/" | awk '{print $4}' | cut -d/ -f2 | sort -u
           ls -lh "$APK"
@@ -61,6 +61,6 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: Q-music-android-arm64-standalone
-          path: android/app/build/outputs/apk/standalone/*.apk
+          name: MusmuMusic-android-arm64-standalone
+          path: android/app/build/outputs/apk/release/*.apk
           if-no-files-found: error
