@@ -62,16 +62,7 @@ public class LyricView extends Activity implements View.OnTouchListener {
   private float latestY = 0;
   private int touchSlop = 12;
   private final Handler gestureHandler = new Handler(Looper.getMainLooper());
-  private final Runnable longPressRunnable = () -> {
-    if (textView == null) return;
-    longPressTriggered = true;
-    boolean nextLock = !isLock;
-    if (nextLock) lockView();
-    else unlockView();
-    lastX = latestX;
-    lastY = latestY;
-    Toast.makeText(reactContext, nextLock ? "桌面歌词已锁定，长按可解锁" : "桌面歌词已解锁，可拖动调整位置", Toast.LENGTH_SHORT).show();
-  };
+  private final Runnable longPressRunnable;
   private boolean isSingleLine = false;
   private boolean isShowToggleAnima = false;
   private String unplayColor = "rgba(255, 255, 255, 1)";
@@ -100,6 +91,16 @@ public class LyricView extends Activity implements View.OnTouchListener {
     this.reactContext = reactContext;
     this.lyricEvent = lyricEvent;
     fixViewPositionHandler = new Handler();
+    longPressRunnable = () -> {
+      if (textView == null) return;
+      longPressTriggered = true;
+      boolean nextLock = !isLock;
+      if (nextLock) lockView();
+      else unlockView();
+      lastX = latestX;
+      lastY = latestY;
+      Toast.makeText(reactContext, nextLock ? "桌面歌词已锁定，长按可解锁" : "桌面歌词已解锁，可拖动调整位置", Toast.LENGTH_SHORT).show();
+    };
   }
 
   private void listenOrientationEvent() {
