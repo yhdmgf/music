@@ -7,11 +7,13 @@ import { useI18n } from '@/lang'
 import { useTheme } from '@/store/theme/hook'
 
 // 平台名用短名，保证所有分组在一行内不换行。
-const SHORT_LABEL_KEYS: Record<string, 'playlist_group_tx' | 'playlist_group_wy' | 'playlist_group_kg' | 'playlist_group_bi'> = {
+const SHORT_LABEL_KEYS: Record<string, 'playlist_group_tx' | 'playlist_group_wy' | 'playlist_group_kg' | 'playlist_group_bi' | 'source_real_kw' | 'source_real_qs'> = {
   tx: 'playlist_group_tx',
   wy: 'playlist_group_wy',
   kg: 'playlist_group_kg',
   bi: 'playlist_group_bi',
+  kw: 'source_real_kw',
+  qs: 'source_real_qs',
 }
 // “全部”放在最前，展示所有歌单不做分组过滤。
 /** 平台分组短名（QQ、网易云…），歌单分组栏与同步弹窗共用。 */

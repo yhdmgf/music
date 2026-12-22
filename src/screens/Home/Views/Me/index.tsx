@@ -29,7 +29,7 @@ import { useTheme } from '@/store/theme/hook'
 import useAdaptiveLayout from '@/utils/hooks/useAdaptiveLayout'
 import { toast } from '@/utils/tools'
 
-const ACCOUNT_PROVIDERS: readonly MusicAccountProvider[] = ['tx', 'wy', 'kg', 'bi']
+const ACCOUNT_PROVIDERS: readonly MusicAccountProvider[] = ['tx', 'wy', 'kg', 'kw', 'qs', 'bi']
 
 const AVATAR_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36'
 
@@ -40,7 +40,11 @@ const getAvatarHeaders = (provider: MusicAccountProvider) => ({
       ? 'https://music.163.com/'
       : provider == 'bi'
         ? 'https://www.bilibili.com/'
-        : 'https://www.kugou.com/',
+        : provider == 'kw'
+          ? 'https://www.kuwo.cn/'
+          : provider == 'qs'
+            ? 'https://www.qishui.com/'
+            : 'https://www.kugou.com/',
   'User-Agent': AVATAR_UA,
 })
 
@@ -217,7 +221,7 @@ export default memo(() => {
   const dockInset = useDockInset()
   const activeId = useNavActiveId()
   const { wide, splitLibrary } = useAdaptiveLayout()
-  const [profiles, setProfiles] = useState<Record<MusicAccountProvider, MusicAccountProfile | null>>({ tx: null, wy: null, kg: null, bi: null })
+  const [profiles, setProfiles] = useState<Record<MusicAccountProvider, MusicAccountProfile | null>>({ tx: null, wy: null, kg: null, bi: null, kw: null, qs: null })
   const mountedRef = useRef(true)
   const refreshSeqRef = useRef(0)
 

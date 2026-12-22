@@ -5,6 +5,9 @@ import type { MusicAccountProvider, MusicAccountUrlResult } from './types'
 import { clearKugouSession, readKugouSession } from './kugou'
 import { clearBilibiliSession, readBilibiliSession } from './bilibili'
 import { bilibiliClient } from '@/utils/musicSdk/bi'
+import { getProviderCookies } from './cookies'
+import { isKuwoCookieValid } from './kuwo'
+import { clearQishuiSession, readQishuiSession } from './qishuiSession'
 
 export type { MusicAccountProvider, MusicAccountConnectionState, MusicAccountUrlResult } from './types'
 export { clearProviderCookies } from './cookies'
@@ -28,6 +31,8 @@ export const isMusicAccountConnected = async(provider: MusicAccountProvider): Pr
   try {
     if (provider == 'kg') return Boolean(await readKugouSession())
     if (provider == 'bi') return Boolean(await readBilibiliSession())
+    if (provider == 'kw') return isKuwoCookieValid(await getProviderCookies('kw'))
+    if (provider == 'qs') return Boolean(await readQishuiSession())
     return provider == 'tx' ? await hasQQLoginCookie() : await hasNeteaseLoginCookie()
   } catch (err) {
     console.warn('[musicAccount] cookie check failed', err)
@@ -52,6 +57,13 @@ export const logoutMusicAccount = async(provider: MusicAccountProvider) => {
     const { clearProviderCookies } = await import('./cookies')
     await clearProviderCookies(provider)
     bilibiliClient.invalidateWbiCache()
+    notifyMusicAccountChange(provider)
+    return
+  }
+  if (provider == 'qs') {
+    await clearQishuiSession()
+    const { clearDailyCache } = await import('./daily')
+    clearDailyCache()
     notifyMusicAccountChange(provider)
     return
   }
@@ -88,7 +100,7 @@ export const getMusicAccountMusicUrl = async(
     quality,
   })
 
-  if (provider == 'kg' || provider == 'bi') return unavailable('unavailable')
+  if (provider == 'kg' || provider == 'bi' || provider == 'kw' || provider == 'qs') return unavailable('unavailable')
   if (!await isMusicAccountConnected(provider)) return unavailable('login_required')
 
   const cached = getOfficialUrlCache(provider, songId, mediaId, quality)
