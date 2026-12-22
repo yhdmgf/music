@@ -17,6 +17,6 @@ public class UtilsPackage implements ReactPackage {
 
   @Override
   public List<NativeModule> createNativeModules(ReactApplicationContext reactContext) {
-    return Arrays.<NativeModule>asList(new UtilsModule(reactContext), new MusicCredentialModule(reactContext), new CloudLibraryModule(reactContext), new AccountTransferModule(reactContext), new LyricFontModule(reactContext), new MusicRecognitionModule(reactContext));
+    return Arrays.<NativeModule>asList(new UtilsModule(reactContext), new MusicCredentialModule(reactContext), new CloudLibraryModule(reactContext), new WebDavBackupModule(reactContext), new AccountTransferModule(reactContext), new LyricFontModule(reactContext), new MusicRecognitionModule(reactContext));
   }
 }

@@ -7,6 +7,7 @@ import SubTitle from '../../components/SubTitle'
 import Button from '../../components/Button'
 import { useI18n } from '@/lang'
 import LocalBackupPanel from './LocalBackupPanel'
+import WebDavBackupPanel from './WebDavBackupPanel'
 import ListImportExport, { type ListImportExportType } from './ListImportExport'
 
 
@@ -16,6 +17,7 @@ export default memo(() => {
 
   return (
     <>
+      <WebDavBackupPanel />
       <LocalBackupPanel />
       <SubTitle title={t('backup_legacy_lists')}>
         <View style={styles.list}>
