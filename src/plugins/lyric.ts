@@ -39,7 +39,9 @@ const lrcTools = {
     this.lrc = new Lyric({
       onPlay: this.onPlay.bind(this),
       onSetLyric: this.onSetLyric.bind(this),
-      offset: 100, // offset time(ms), default is 150 ms
+      // 只保留 1ms 提前量，防止在行时间戳整点 seek 时解析器卡在上一行；
+      // 不再沿用默认的 100ms 提前量，避免按句高亮抢在逐字高亮和实际演唱之前。
+      offset: 1,
     })
   },
   onPlay(line: number, text: string) {
