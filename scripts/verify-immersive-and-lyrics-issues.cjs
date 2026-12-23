@@ -224,9 +224,22 @@ test('#68 逐字高亮/按句高亮开关默认开启且在竖屏/横屏歌词�
   const verticalLyric = read('src/screens/PlayDetail/Vertical/Lyric.tsx')
   const horizontalLyric = read('src/screens/PlayDetail/Horizontal/Lyric.tsx')
   assert.match(verticalLyric, /useSettingValue\('playDetail\.isWordLyric'\)/)
-  assert.match(verticalLyric, /isWordLyric && lyricVisible && index === line \? matchingWords/)
+  assert.match(verticalLyric, /isWordLyric && lyricVisible && index === line[\s\S]{0,120}?matchingWords/)
   assert.match(horizontalLyric, /useSettingValue\('playDetail\.isWordLyric'\)/)
-  assert.match(horizontalLyric, /isWordLyric && index === line \? matchingWords/)
+  assert.match(horizontalLyric, /isWordLyric && index === line[\s\S]{0,120}?matchingWords/)
+})
+
+
+test('#70 普通 LRC 缺少逐字时间戳时按句时长补出逐字进度', () => {
+  const { buildFallbackWords } = require('./load-pure-module.cjs')('src/utils/wordLyric.ts')
+  const words = buildFallbackWords('我们之间的回忆', 3419, 6739)
+  assert.equal(words.map(w => w.text).join(''), '我们之间的回忆')
+  assert.equal(words[0].start, 0)
+  assert.equal(words[words.length - 1].end, 3320)
+  const atHui = words.find(w => w.text === '回')
+  const beforeHui = words.filter(w => w.start < atHui.start).map(w => w.text).join('')
+  assert.equal(beforeHui, '我们之间的')
+  assert.ok(words.every(w => w.end >= w.start))
 })
 
 test('#68 外文歌逐字歌词解析：处理 (0,0) 标点/空格、前导文本、尾随标点、NFKC 重音与重时间戳', async() => {

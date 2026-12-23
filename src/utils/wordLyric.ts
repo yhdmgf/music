@@ -140,3 +140,23 @@ export const sungWordCount = (words: readonly LyricWord[], elapsed: number) => {
   }
   return lo
 }
+
+// 逐字歌词缺失时，按整句时长把文字均匀铺成逐字进度，保证普通 LRC 也能像主流音乐 App 一样边唱边填色。
+export const buildFallbackWords = (text: string, startTime: number, nextTime?: number): LyricWord[] => {
+  const tokens = Array.from(text)
+  if (!tokens.length) return []
+  const gap = typeof nextTime == 'number' && Number.isFinite(nextTime) && nextTime > startTime
+    ? nextTime - startTime
+    : 0
+  const duration = gap > 0 && gap <= 8000
+    ? gap
+    : Math.min(8000, Math.max(1200, tokens.length * 350))
+  const totalLength = tokens.reduce((sum, token) => sum + token.length, 0) || tokens.length
+  let offset = 0
+  return tokens.map(token => {
+    const start = Math.round(duration * offset / totalLength)
+    offset += token.length
+    const end = Math.round(duration * offset / totalLength)
+    return { text: token, start, end: Math.max(start, end) }
+  })
+}

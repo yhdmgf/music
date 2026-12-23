@@ -11,11 +11,20 @@ import com.facebook.react.bridge.ReactMethod;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.nio.charset.StandardCharsets;
+import java.net.URI;
+import java.net.URL;
 import java.security.KeyStore;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.TimeUnit;
 import javax.crypto.Cipher;
 import javax.crypto.KeyGenerator;
 import javax.crypto.SecretKey;
 import javax.crypto.spec.GCMParameterSpec;
+import okhttp3.OkHttpClient;
+import okhttp3.Request;
+import okhttp3.Response;
 import org.json.JSONObject;
 
 /** 官方账号在本机加密保存；仅用户明确选择的配置备份可以携带音乐账号凭证。 */
@@ -211,6 +220,76 @@ public class MusicCredentialModule extends ReactContextBaseJavaModule {
     bilibiliStorage.delete();
     if (bilibiliStorage.getBaseFile().exists()) promise.reject("credential_storage", "Unable to clear account credentials");
     else promise.resolve(null);
+  }
+
+  private static boolean isQishuiHost(String host) {
+    if (host == null) return false;
+    String lower = host.toLowerCase(java.util.Locale.ROOT);
+    return lower.equals("qishui.com") || lower.endsWith(".qishui.com")
+      || lower.equals("douyin.com") || lower.endsWith(".douyin.com");
+  }
+
+  /**
+   * 汽水扫码确认后，登录态通常只落在 redirect_url 这一跳的 Set-Cookie 里。
+   * RN 的 fetch 会自动跟随重定向并丢掉中间响应头，因此这里用不跟随重定向的
+   * OkHttp 请求把每一跳的 Cookie 收集起来返回给 JS。
+   */
+  @ReactMethod public void fetchQishuiRedirect(String url, String cookie, Promise promise) {
+    new Thread(() -> {
+      try {
+        if (url == null || url.length() > 4096 || !url.startsWith("https://")) throw new IllegalArgumentException();
+        Map<String, String> jar = new LinkedHashMap<>();
+        if (cookie != null) for (String part : cookie.split(";")) {
+          int eq = part.indexOf('=');
+          if (eq > 0) jar.put(part.substring(0, eq).trim(), part.substring(eq + 1).trim());
+        }
+        OkHttpClient client = new OkHttpClient.Builder()
+          .followRedirects(false).followSslRedirects(false)
+          .connectTimeout(8, TimeUnit.SECONDS).readTimeout(15, TimeUnit.SECONDS).callTimeout(20, TimeUnit.SECONDS).build();
+        String current = url;
+        for (int hop = 0; hop < 5 && current != null; hop++) {
+          URI uri;
+          try { uri = URI.create(current); } catch (Exception error) { break; }
+          if (!"https".equalsIgnoreCase(uri.getScheme()) || !isQishuiHost(uri.getHost())) break;
+          StringBuilder header = new StringBuilder();
+          for (Map.Entry<String, String> item : jar.entrySet()) {
+            if (!item.getValue().isEmpty()) {
+              if (header.length() > 0) header.append("; ");
+              header.append(item.getKey()).append('=').append(item.getValue());
+            }
+          }
+          Request.Builder builder = new Request.Builder().url(current)
+            .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36")
+            .header("Accept", "text/html,application/xhtml+xml,application/json;q=0.9,*/*;q=0.8")
+            .header("Referer", "https://www.qishui.com/");
+          if (header.length() > 0) builder.header("Cookie", header.toString());
+          try (Response response = client.newCall(builder.build()).execute()) {
+            List<String> setCookies = response.headers("Set-Cookie");
+            for (String raw : setCookies) {
+              int semi = raw.indexOf(';');
+              String first = semi >= 0 ? raw.substring(0, semi) : raw;
+              int eq = first.indexOf('=');
+              if (eq > 0) {
+                String name = first.substring(0, eq).trim();
+                String value = first.substring(eq + 1).trim();
+                if (!name.isEmpty()) jar.put(name, value);
+              }
+            }
+            String location = response.header("Location");
+            if (response.isRedirect() && location != null && !location.trim().isEmpty()) {
+              current = new URL(new URL(current), location.trim()).toString();
+            } else {
+              current = null;
+            }
+          }
+        }
+        JSONObject cookies = new JSONObject();
+        for (Map.Entry<String, String> item : jar.entrySet()) cookies.put(item.getKey(), item.getValue());
+        promise.resolve(new JSONObject().put("cookies", cookies).toString());
+      } catch (Exception error) {
+        promise.reject("network", "Unable to collect Qishui login cookies");
+      }
+    }, "qmusic-qishui-redirect").start();
   }
 
   @ReactMethod public synchronized void getQishuiSession(Promise promise) {

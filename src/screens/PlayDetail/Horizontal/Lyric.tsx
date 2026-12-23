@@ -14,6 +14,7 @@ import PlayLine, { type PlayLineType } from '../components/PlayLine'
 import { getLyricFontFamily } from '@/core/lyricFont'
 import LyricCopy, { copyLyricLine } from '../components/LyricCopy'
 import TimedLyricText, { matchingWords, useTimedLines } from '../components/TimedLyricText'
+import { buildFallbackWords } from '@/utils/wordLyric'
 import type { LyricWord } from '@/utils/wordLyric'
 import { isInstrumental } from '@/utils/lyricStatus'
 import { usePlayerMusicInfo } from '@/store/player/hook'
@@ -213,8 +214,11 @@ export default () => {
   }
 
   const renderItem: FlatListType['renderItem'] = ({ item, index }) => {
+    const words = isWordLyric && index === line
+      ? matchingWords(timed, item) ?? buildFallbackWords(item.text, item.time, lyricLines[index + 1]?.time)
+      : undefined
     return (
-      <LrcLine line={item} words={isWordLyric && index === line ? matchingWords(timed, item) : undefined} lineNum={index} activeLine={line} onLayout={handleLineLayout} />
+      <LrcLine line={item} words={words} lineNum={index} activeLine={line} onLayout={handleLineLayout} />
     )
   }
   const getkey: FlatListType['keyExtractor'] = (item, index) => `${index}${item.text}`

@@ -26,20 +26,62 @@ const qr = { key: 'test-code', mid: session.mid, expiresAt: Date.now() + 120000 
 const response = data => ({ ok: true, status: 200, json: async () => ({ status: 1, error_code: 0, data }) })
 const hash = n => n.toString(16).padStart(32, '0').toUpperCase()
 
-test('汽水扫码地址改为 App 识别的 PC 扫码路由，不使用已下线的网页地址', () => {
+test('汽水扫码原样使用 qrcode_index_url，保留 is_frontier，并在确认后跟随 redirect_url 收取登录态', async() => {
+  const calls = []
+  const originalScanUrl = 'https://bff-pc.qishui.com/ucenter_web/app/sdk-next?token=scan%2Btoken&uc_sdk=scan-auth'
+  const callbackUrl = 'https://api.qishui.com/passport/web/callback?x=1'
+  const httpFetch = (url, options = {}) => {
+    calls.push({ url, options })
+    let response
+    if (url.includes('/get_qrcode/')) {
+      response = {
+        headers: { 'set-cookie': 'passport_csrf_token=csrf-token' },
+        body: { status_code: 0, data: { token: 'scan+token', qrcode_index_url: originalScanUrl, is_frontier: false, expire_time: Date.now() + 120000 } },
+        statusCode: 200, ok: true,
+      }
+    } else if (url.includes('/check_qrconnect/')) {
+      response = {
+        headers: {},
+        body: { data: { status: '3', error_code: 0, redirect_url: callbackUrl } },
+        statusCode: 200, ok: true,
+      }
+    } else if (url === callbackUrl) {
+      response = {
+        headers: { 'set-cookie': 'sessionid=session; sessionid_ss=session-ss; Path=/; Domain=.qishui.com; HttpOnly' },
+        body: '', statusCode: 200, ok: true,
+      }
+    } else {
+      throw new Error('unexpected url: ' + url)
+    }
+    return { promise: Promise.resolve(response), cancelHttp() {} }
+  }
   const qishui = load('src/core/musicAccount/qishui.ts', {
-    '@/utils/request': {},
-    '@/utils': {},
-    '@/utils/common': {},
-    './qishuiSession': { cookieMapToHeader: value => value, hasQishuiLoginSession: () => false, normalizeQishuiCookie: value => value, parseQishuiCookiePairs: () => ({}), readQishuiSession: async() => null },
+    '@/utils/request': { httpFetch },
+    '@/utils': { toNewMusicInfo: value => value },
+    'react-native': { NativeModules: {} },
+    '@/utils/common': { formatPlayTime: value => value },
+    'react-native-quick-md5': { stringMd5: value => md5(value) },
+    './qishuiSession': load('src/core/musicAccount/qishuiSession.ts', { 'react-native': { NativeModules: {} } }),
   })
-  const url = new URL(qishui.buildQishuiScanUrl('https://bff-pc.qishui.com/ucenter_web/app/sdk-next?token=scan%2Btoken', 'poll-token'))
-  assert.equal(url.origin + url.pathname, 'https://bff-pc.qishui.com/light/invoke/scan_login')
-  assert.equal(url.searchParams.get('token'), 'scan+token')
-  assert.equal(url.searchParams.get('os'), 'Windows')
-  assert.equal(url.searchParams.get('computer_name'), 'Windows-PC')
+  const qr = await qishui.createQishuiQrLogin()
+  assert.equal(qr.scanUrl, originalScanUrl, '二维码必须使用服务端下发的原样地址')
+  assert.equal(new URL(qishui.buildQishuiScanUrl(originalScanUrl, 'poll-token')).searchParams.get('token'), 'scan+token')
   assert.equal(qishui.buildQishuiScanUrl('', 'token-only').includes('token=token-only'), true)
   assert.throws(() => qishui.buildQishuiScanUrl('not a url'))
+
+  const result = await qishui.pollQishuiQrLogin(qr.token)
+  assert.equal(result.status, 'confirmed')
+  assert.match(result.cookie, /sessionid=session/)
+  const pollCall = calls.find(call => call.url.includes('/check_qrconnect/'))
+  assert.match(pollCall.options.body, /is_frontier=false/, '应回传 get_qrcode 下发的 is_frontier')
+  assert.equal(pollCall.options.headers['x-ss-stub'], md5(pollCall.options.body).toUpperCase(), 'POST 需要 x-ss-stub 校验头')
+  assert.ok(pollCall.options.headers['x-tt-passport-verify-portrait'])
+  assert.ok(pollCall.options.headers['x-tt-passport-trace-id'])
+  const redirectCall = calls.find(call => call.url === callbackUrl)
+  assert.ok(redirectCall, '确认后应跟随 redirect_url')
+  assert.equal(redirectCall.options.credentials, 'omit')
+  assert.equal(redirectCall.options.redirect, 'manual')
+  assert.match(redirectCall.options.headers.Cookie, /passport_csrf_token=csrf-token/)
 })
 
 test('酷我昵称支持双重编码与 %uXXXX 转义，不再显示乱码', () => {

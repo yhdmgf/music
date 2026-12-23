@@ -81,9 +81,9 @@ const parseQishuiLyric = (content) => {
     if (!match) continue
     const start = Number(match[1])
     const time = formatTime(start)
-    const text = match[2].replace(/<\d+,\d+,\d+>/g, '')
+    const text = match[2].replace(/<-?\d+,-?\d+,-?\d+>/g, '')
     lrcLines.push(`[${time}]${text}`)
-    lxLines.push(`[${time}]${match[2].replace(/<(\d+),(\d+),\d+>/g, '<$1,$2>')}`)
+    lxLines.push(`[${time}]${match[2].replace(/<(-?\d+),(-?\d+),-?\d+>/g, '<$1,$2>')}`)
   }
   return {
     lyric: lrcLines.join('\n'),

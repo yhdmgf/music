@@ -1,4 +1,6 @@
+import { NativeModules } from 'react-native'
 import { httpFetch } from '@/utils/request'
+import { stringMd5 } from 'react-native-quick-md5'
 import { toNewMusicInfo } from '@/utils'
 import { formatPlayTime } from '@/utils/common'
 import {
@@ -20,7 +22,49 @@ const DEFAULT_DEVICE_ID = '3753066532709850'
 const DEFAULT_IID = '3753066532713946'
 const SESSION_KEYS = ['sessionid', 'sessionid_ss', 'sid_tt', 'sid_guard'] as const
 
-const qrJars = new Map<string, Record<string, string>>()
+interface QrSessionState {
+  cookies: Record<string, string>
+  isFrontier: boolean
+  msToken: string
+  verifyPortrait: string
+  retryAfter?: number
+}
+
+const qrJars = new Map<string, QrSessionState>()
+const QISHUI_OFFICIAL_HOST_RE = /(^|\.)(qishui\.com|douyin\.com)$/i
+
+const randomBase64Url = (length: number): string => {
+  const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_'
+  let out = ''
+  for (let i = 0; i < length; i++) out += chars[Math.floor(Math.random() * chars.length)]
+  return out
+}
+
+const randomBizTraceId = (): string => {
+  const hex = '0123456789abcdef'
+  let out = ''
+  for (let i = 0; i < 16; i++) out += hex[Math.floor(Math.random() * 16)]
+  return out
+}
+
+const createMsToken = (): string => `${randomBase64Url(118)}==`
+
+const createVerifyPortrait = (): string => {
+  const hex = '0123456789abcdef'
+  const part = (length: number) => {
+    let out = ''
+    for (let i = 0; i < length; i++) out += hex[Math.floor(Math.random() * 16)]
+    return out
+  }
+  return `${part(8)}-${part(4)}-${part(4)}-${part(4)}-${part(12)}.login`
+}
+
+const createQrSessionState = (): QrSessionState => ({
+  cookies: {},
+  isFrontier: false,
+  msToken: createMsToken(),
+  verifyPortrait: createVerifyPortrait(),
+})
 
 const pcQuery = (extra: Record<string, string> = {}): string => {
   return new URLSearchParams({
@@ -49,14 +93,35 @@ const pcQuery = (extra: Record<string, string> = {}): string => {
   }).toString()
 }
 
-const passportQuery = (): string => {
-  return new URLSearchParams({
+const passportQuery = (session: QrSessionState, extra: Record<string, string> = {}): { query: string, traceId: string } => {
+  const traceId = randomBizTraceId()
+  const query = new URLSearchParams({
     passport_jssdk_version: PASSPORT_VERSION,
     passport_jssdk_type: 'normal',
     is_from_ttaccountsdk: '1',
     aid: '386088',
-    next: QISHUI_API,
+    language: 'zh',
+    account_sdk_source: 'web',
+    p_js_v: PASSPORT_VERSION,
+    p_js_t: 'pro',
+    p_zt: '3.3.5',
+    p_ver: '1.0.29',
+    request_host: 'app://resources',
+    p_bd: '1.0.0.41',
+    is_new_login: '1',
+    is_from_iesaccountsaas: '1',
+    device_platform: 'PC',
+    version_code: '3.5.2',
+    account_sdk_source_info: '00',
+    biz_trace_id: traceId,
+    device_id: DEFAULT_DEVICE_ID,
+    install_id: DEFAULT_IID,
+    did: DEFAULT_DEVICE_ID,
+    iid: DEFAULT_IID,
+    msToken: session.msToken,
+    ...extra,
   }).toString()
+  return { query, traceId }
 }
 
 const parseSetCookieHeaders = (headers: Row | undefined): Record<string, string> => {
@@ -89,16 +154,37 @@ const mergeCookies = (base: Record<string, string>, extra: Record<string, string
 const extractSessionFields = (body: Row): Record<string, string> => {
   const result: Record<string, string> = {}
   const data = (body?.data ?? {}) as Row
+  const addCookieText = (value: unknown) => {
+    if (typeof value != 'string' || !value.trim()) return
+    Object.assign(result, parseQishuiCookiePairs(value))
+  }
   for (const key of SESSION_KEYS) {
     const value = data[key] ?? body?.[key]
     if (typeof value == 'string' && value.trim()) result[key] = value.trim()
+  }
+  for (const key of ['session_cookie', 'cookie']) {
+    addCookieText(data[key])
+    addCookieText(body?.[key])
+  }
+  for (const key of ['sessionid', 'session_id']) {
+    const value = data[key] ?? body?.[key]
+    if (typeof value == 'string' && value.trim()) result.sessionid = value.trim()
+  }
+  const auth = (data.auth ?? body?.auth) as Row | undefined
+  if (auth && typeof auth == 'object') {
+    for (const key of ['sessionid', 'session_id']) {
+      const value = auth[key]
+      if (typeof value == 'string' && value.trim()) result.sessionid = value.trim()
+    }
+    addCookieText(auth.cookie)
+    addCookieText(auth.session_cookie)
   }
   return result
 }
 
 const getHeaderCookie = (cookie: string): string => normalizeQishuiCookie(cookie)
 
-const requestRaw = async(
+const requestResponse = async(
   url: string,
   options: {
     method?: 'GET' | 'POST'
@@ -106,9 +192,11 @@ const requestRaw = async(
     body?: string
     signal?: AbortSignal
     timeout?: number
+    redirect?: 'follow' | 'manual'
+    credentials?: 'omit' | 'include' | 'same-origin'
   } = {},
-): Promise<{ body: Row, headers: Row, statusCode: number }> => {
-  const { method = 'GET', headers = {}, body, signal, timeout = 15000 } = options
+): Promise<{ body: unknown, headers: Row, statusCode: number, ok: boolean, url?: string }> => {
+  const { method = 'GET', headers = {}, body, signal, timeout = 15000, redirect, credentials } = options
   if (signal?.aborted) throw new Error('cancelled')
   const request = httpFetch(url, {
     method,
@@ -120,22 +208,21 @@ const requestRaw = async(
     body,
     cache: 'default',
     timeout,
+    ...(redirect ? { redirect } : {}),
+    ...(credentials ? { credentials } : {}),
   })
   const cancel = () => { request.cancelHttp() }
   signal?.addEventListener('abort', cancel, { once: true })
   try {
     const response = await request.promise
     if (signal?.aborted) throw new Error('cancelled')
-    if (response.statusCode == 401 || response.statusCode == 403) throw new Error('login_required')
-    if (response.statusCode == 429) throw new Error('restricted')
-    if (!response.ok) throw new Error('network')
-    let parsed: Row
-    if (typeof response.body == 'string') {
-      try { parsed = JSON.parse(response.body) } catch { throw new Error('unavailable') }
-    } else if (response.body && typeof response.body == 'object') {
-      parsed = response.body as Row
-    } else throw new Error('unavailable')
-    return { body: parsed, headers: (response.headers ?? {}) as Row, statusCode: response.statusCode ?? 200 }
+    return {
+      body: response.body,
+      headers: (response.headers ?? {}) as Row,
+      statusCode: response.statusCode ?? 200,
+      ok: response.ok !== false && !(response.statusCode >= 400),
+      url: response.url,
+    }
   } catch (error) {
     const message = error instanceof Error ? error.message : ''
     if (['cancelled', 'restricted', 'login_required', 'network', 'unavailable'].includes(message)) throw error
@@ -143,6 +230,23 @@ const requestRaw = async(
   } finally {
     signal?.removeEventListener('abort', cancel)
   }
+}
+
+const requestRaw = async(
+  url: string,
+  options: Parameters<typeof requestResponse>[1] = {},
+): Promise<{ body: Row, headers: Row, statusCode: number }> => {
+  const response = await requestResponse(url, options)
+  if (response.statusCode == 401 || response.statusCode == 403) throw new Error('login_required')
+  if (response.statusCode == 429) throw new Error('restricted')
+  if (!response.ok) throw new Error('network')
+  let parsed: Row
+  if (typeof response.body == 'string') {
+    try { parsed = JSON.parse(response.body) } catch { throw new Error('unavailable') }
+  } else if (response.body && typeof response.body == 'object') {
+    parsed = response.body as Row
+  } else throw new Error('unavailable')
+  return { body: parsed, headers: response.headers, statusCode: response.statusCode }
 }
 
 const assertApiOk = (body: Row) => {
@@ -160,11 +264,16 @@ const businessHeaders = (cookie: string): Record<string, string> => ({
   Cookie: getHeaderCookie(cookie),
 })
 
-const passportHeaders = (cookie?: string): Record<string, string> => ({
+const passportHeaders = (cookie?: string, session?: QrSessionState, traceId?: string, body?: string): Record<string, string> => ({
   'User-Agent': BROWSER_UA,
   Referer: 'https://www.qishui.com/',
   Origin: 'https://www.qishui.com',
   'Accept-Language': 'zh-CN,zh;q=0.9',
+  ...(session ? {
+    'x-tt-passport-verify-portrait': session.verifyPortrait,
+    'x-tt-passport-trace-id': traceId || randomBizTraceId(),
+  } : {}),
+  ...(body ? { 'x-ss-stub': stringMd5(body).toUpperCase() } : {}),
   ...(cookie ? { Cookie: getHeaderCookie(cookie) } : {}),
 })
 
@@ -174,32 +283,41 @@ export interface QishuiQr {
   expiresAt: number
 }
 
-// 官方下发的 qrcode_index_url 指向已下线的网页，App 认的是同 token 的 PC 扫码唤起地址。
+// 官方 App 只认服务端下发的 qrcode_index_url 原样地址；改写成 PC 唤起页后，
+// 手机只会把状态上报到 scanned，点确认后服务端永远不会变成 confirmed。
 export const buildQishuiScanUrl = (indexUrl: string, fallbackToken?: string): string => {
-  let token = ''
-  const match = /[?&]token=([^&#]*)/.exec(String(indexUrl || ''))
-  if (match?.[1]) {
+  const raw = String(indexUrl || '').trim()
+  if (raw) {
     try {
-      token = decodeURIComponent(match[1].replace(/\+/g, ' '))
-    } catch {
-      token = match[1]
+      const parsed = new URL(raw)
+      if (parsed.protocol == 'https:' && QISHUI_OFFICIAL_HOST_RE.test(parsed.hostname)) return raw
+    } catch {}
+  }
+  let token = String(fallbackToken || '').trim()
+  if (!token) {
+    const match = /[?&]token=([^&#]*)/.exec(raw)
+    if (match?.[1]) {
+      try { token = decodeURIComponent(match[1].replace(/\+/g, ' ')) } catch { token = match[1] }
     }
   }
-  if (!token) token = String(fallbackToken || '').trim()
   if (!token) throw new Error('unavailable')
   return `${QISHUI_SCAN_LOGIN_URL}?token=${encodeURIComponent(token)}&os=Windows&computer_name=Windows-PC`
 }
 
 export const createQishuiQrLogin = async(signal?: AbortSignal): Promise<QishuiQr> => {
-  const url = `${QISHUI_API}/passport/web/get_qrcode/?${passportQuery()}&need_logo=false&need_short_url=false&is_new_login=1`
-  const response = await requestRaw(url, { headers: passportHeaders(), signal })
+  const session = createQrSessionState()
+  const { query, traceId } = passportQuery(session, { next: QISHUI_API })
+  const url = `${QISHUI_API}/passport/web/get_qrcode/?${query}&need_logo=false&need_short_url=false&is_new_login=1`
+  const response = await requestRaw(url, { headers: passportHeaders(undefined, session, traceId), signal })
   const body = response.body
   if (body.status_code != null && body.status_code !== 0) throw new Error('unavailable')
   const data = (body.data ?? body) as Row
   const token = String(data.token ?? '')
   if (!token) throw new Error('unavailable')
   const scanUrl = buildQishuiScanUrl(String(data.qrcode_index_url ?? ''), token)
-  qrJars.set(token, parseSetCookieHeaders(response.headers))
+  session.cookies = parseSetCookieHeaders(response.headers)
+  session.isFrontier = data.is_frontier === true || String(data.is_frontier).toLowerCase() == 'true'
+  qrJars.set(token, session)
   const expire = Number(data.expire_time ?? 0)
   const expiresAt = Number.isFinite(expire) && expire > 0
     ? (expire < 1e12 ? expire * 1000 : expire)
@@ -213,56 +331,143 @@ export interface QishuiQrPollResult {
   message?: string
 }
 
+const fetchQishuiRedirectCookies = async(
+  redirectUrl: string,
+  session: QrSessionState,
+  signal?: AbortSignal,
+): Promise<Record<string, string>> => {
+  let nextUrl = redirectUrl
+  let cookies = { ...session.cookies }
+  const nativeFetch = NativeModules?.MusicCredentialModule?.fetchQishuiRedirect as
+    ((url: string, cookie: string) => Promise<string>) | undefined
+  if (typeof nativeFetch == 'function') {
+    try {
+      const raw = await nativeFetch(redirectUrl, cookieMapToHeader(cookies))
+      const parsed = JSON.parse(raw) as Row
+      if (parsed?.cookies && typeof parsed.cookies == 'object') {
+        return mergeCookies(cookies, parsed.cookies as Record<string, string>)
+      }
+    } catch {}
+  }
+  for (let hop = 0; hop < 5 && nextUrl; hop++) {
+    let parsed: URL
+    try {
+      parsed = new URL(nextUrl, QISHUI_API)
+    } catch {
+      break
+    }
+    if (parsed.protocol != 'https:' || !QISHUI_OFFICIAL_HOST_RE.test(parsed.hostname)) break
+    let response
+    try {
+      response = await requestResponse(parsed.toString(), {
+        method: 'GET',
+        headers: {
+          ...passportHeaders(cookieMapToHeader(cookies), session),
+          Accept: 'text/html,application/xhtml+xml,application/json;q=0.9,*/*;q=0.8',
+        },
+        redirect: 'manual',
+        credentials: 'omit',
+        timeout: 10000,
+        signal,
+      })
+    } catch {
+      break
+    }
+    cookies = mergeCookies(cookies, parseSetCookieHeaders(response.headers))
+    const location = response.headers?.location ?? response.headers?.Location
+    const rawLocation = Array.isArray(location) ? location[0] : typeof location == 'string' ? location : ''
+    if (response.statusCode >= 300 && response.statusCode < 400 && rawLocation) {
+      try {
+        nextUrl = new URL(rawLocation, parsed.toString()).toString()
+      } catch {
+        break
+      }
+    } else {
+      break
+    }
+  }
+  return cookies
+}
+
 export const pollQishuiQrLogin = async(token: string, signal?: AbortSignal): Promise<QishuiQrPollResult> => {
-  const pending = qrJars.get(token) ?? {}
+  let session = qrJars.get(token)
+  if (!session) {
+    session = createQrSessionState()
+    qrJars.set(token, session)
+  }
+  if (session.retryAfter && Date.now() < session.retryAfter) {
+    return { status: 'waiting', message: '请求稍频繁，稍后自动重试' }
+  }
+  const pending = session.cookies
   const body = new URLSearchParams({
     need_logo: 'false',
     need_short_url: 'false',
-    is_frontier: 'true',
+    is_frontier: session.isFrontier ? 'true' : 'false',
     token,
     is_new_login: '1',
     next: QISHUI_API,
   }).toString()
-  const url = `${QISHUI_API}/passport/web/check_qrconnect/?${passportQuery()}`
+  const { query, traceId } = passportQuery(session)
+  const url = `${QISHUI_API}/passport/web/check_qrconnect/?${query}`
   const response = await requestRaw(url, {
     method: 'POST',
     headers: {
-      ...passportHeaders(cookieMapToHeader(pending)),
+      ...passportHeaders(cookieMapToHeader(pending), session, traceId, body),
       'Content-Type': 'application/x-www-form-urlencoded',
     },
     body,
     signal,
   })
   const data = (response.body.data ?? {}) as Row
-  const nextJar = mergeCookies(pending, parseSetCookieHeaders(response.headers))
+  let nextJar = mergeCookies(pending, parseSetCookieHeaders(response.headers))
   Object.assign(nextJar, extractSessionFields(response.body))
-  const sessionCookie = typeof data.session_cookie == 'string' ? data.session_cookie : response.body.session_cookie
-  if (typeof sessionCookie == 'string' && sessionCookie) Object.assign(nextJar, parseQishuiCookiePairs(sessionCookie))
-  qrJars.set(token, nextJar)
+  session.cookies = nextJar
 
-  if (hasQishuiLoginSession(cookieMapToHeader(nextJar))) {
-    qrJars.delete(token)
-    return { status: 'confirmed', cookie: cookieMapToHeader(nextJar) }
-  }
-
-  const rawStatus = String(data.status ?? '').toLowerCase()
+  const rawStatus = String(data.status ?? response.body.status ?? '').trim().toLowerCase()
   const errorCode = Number(data.error_code ?? response.body.error_code ?? 0)
   const accountFlow = String(data.account_flow ?? '').toLowerCase()
   const desc = String(data.description ?? response.body.description ?? response.body.message ?? '')
-  if (errorCode == 7 || /太频繁|稍后再试|rate|frequent/i.test(desc)) {
+  const redirectUrl = typeof data.redirect_url == 'string' && data.redirect_url.trim()
+    ? data.redirect_url.trim()
+    : typeof response.body.redirect_url == 'string' && response.body.redirect_url.trim()
+      ? response.body.redirect_url.trim()
+      : ''
+  const confirmed = rawStatus === '3' || rawStatus === '4' || rawStatus === 'confirmed' || rawStatus === 'success'
+    || data.logged_in === true || response.body.logged_in === true
+    || typeof data.session_cookie == 'string' || typeof response.body.session_cookie == 'string'
+    || Boolean(data.auth && typeof data.auth == 'object')
+    || Boolean(redirectUrl)
+
+  if (errorCode == 7 && !confirmed) {
+    session.retryAfter = Date.now() + 5000
     return { status: 'waiting', message: '请求稍频繁，稍后自动重试' }
   }
   if (accountFlow === 'verify' || errorCode === 2046) {
     return { status: 'scanned', message: '手机已确认，但账号还需要额外安全验证，建议改用 Cookie 登录' }
   }
-  if (rawStatus.includes('scan')) return { status: 'scanned', message: '已扫码，请在汽水音乐 App 中确认登录' }
-  if (rawStatus.includes('confirm') || rawStatus === '3' || rawStatus === 'success') return { status: 'scanned', message: '手机已确认，正在等待登录凭证…' }
-  if (rawStatus.includes('expir') || rawStatus.includes('timeout') || errorCode === 5) {
+  if (errorCode === 2 || errorCode === 5 || rawStatus === 'expired' || rawStatus === 'expire' || rawStatus === 'timeout') {
     qrJars.delete(token)
     return { status: 'expired', message: '二维码已过期，请刷新' }
   }
+  if (confirmed) {
+    if (!hasQishuiLoginSession(cookieMapToHeader(nextJar)) && redirectUrl) {
+      const harvested = await fetchQishuiRedirectCookies(redirectUrl, session, signal)
+      nextJar = mergeCookies(nextJar, harvested)
+      session.cookies = nextJar
+    }
+    const cookie = cookieMapToHeader(nextJar)
+    if (hasQishuiLoginSession(cookie)) {
+      qrJars.delete(token)
+      return { status: 'confirmed', cookie }
+    }
+    return { status: 'scanned', message: '手机已确认，正在获取登录凭证…' }
+  }
+  if (rawStatus.includes('scan') || rawStatus === '2') return { status: 'scanned', message: '已扫码，请在汽水音乐 App 中确认登录' }
   if (rawStatus === 'error' || rawStatus === 'failed') {
     return { status: 'failed', message: desc || '登录失败，请刷新二维码重试' }
+  }
+  if (errorCode != 0 && !/太频繁|稍后再试|rate|frequent|访问太频繁|操作频繁/i.test(desc)) {
+    return { status: 'failed', message: desc || `汽水扫码失败（${errorCode}）` }
   }
   return { status: 'waiting', message: '请使用汽水音乐 App 扫码并确认登录' }
 }

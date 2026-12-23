@@ -23,6 +23,7 @@ import { getLyricFontFamily } from '@/core/lyricFont'
 import LyricCopy, { copyLyricLine } from '../components/LyricCopy'
 import { SongMetadata } from '../components/SongActions'
 import TimedLyricText, { matchingWords, useTimedLines } from '../components/TimedLyricText'
+import { buildFallbackWords } from '@/utils/wordLyric'
 import type { LyricWord } from '@/utils/wordLyric'
 import { useDetailVisible } from '../detailVisibility'
 
@@ -284,7 +285,12 @@ export default ({ active = true, wide = false, immersive = false }: { active?: b
     if (nativeEvent.layout.height > 0) setHeight(nativeEvent.layout.height)
   }
   const spacer = useMemo(() => <View style={{ height: spaceHeight }} />, [spaceHeight])
-  const renderItem: FlatListType['renderItem'] = ({ item, index }) => <LrcLine line={item} current={index === line} adjacent={line >= 0 && Math.abs(index - line) === 1} words={isWordLyric && lyricVisible && index === line ? matchingWords(timed, item) : undefined} depth={depth} scrollY={scrollY} viewport={height} motion={motion} immersive={immersive} />
+  const renderItem: FlatListType['renderItem'] = ({ item, index }) => {
+    const words = isWordLyric && lyricVisible && index === line
+      ? matchingWords(timed, item) ?? buildFallbackWords(item.text, item.time, lyricLines[index + 1]?.time)
+      : undefined
+    return <LrcLine line={item} current={index === line} adjacent={line >= 0 && Math.abs(index - line) === 1} words={words} depth={depth} scrollY={scrollY} viewport={height} motion={motion} immersive={immersive} />
+  }
 
   return <View style={styles.page}>
     <View style={[styles.trackHeader, wide && { paddingBottom: 6, minHeight: isCar ? 64 : 56 }, immersive && wide && { paddingHorizontal: 0 }]}>
