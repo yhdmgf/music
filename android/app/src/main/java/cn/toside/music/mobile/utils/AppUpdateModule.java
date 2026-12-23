@@ -88,8 +88,9 @@ public class AppUpdateModule extends ReactContextBaseJavaModule {
       promise.reject("download_failed", "无法创建更新缓存目录");
       return;
     }
-    String safeName = fileName == null ? "Q-music-update.apk" : fileName.replaceAll("[^A-Za-z0-9._-]", "_");
-    if (!safeName.endsWith(".apk")) safeName += ".apk";
+    String cleanName = fileName == null ? "Q-music-update.apk" : fileName.replaceAll("[^A-Za-z0-9._-]", "_");
+    if (!cleanName.endsWith(".apk")) cleanName += ".apk";
+    final String safeName = cleanName;
     final File target = new File(dir, safeName);
     final File part = new File(dir, safeName + ".part");
     if (part.exists()) part.delete();
