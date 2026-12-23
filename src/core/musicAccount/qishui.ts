@@ -1,6 +1,5 @@
 import { NativeModules } from 'react-native'
 import { httpFetch } from '@/utils/request'
-import { stringMd5 } from 'react-native-quick-md5'
 import { toNewMusicInfo } from '@/utils'
 import { formatPlayTime } from '@/utils/common'
 import {
@@ -16,7 +15,7 @@ type Row = Record<string, any>
 const QISHUI_API = 'https://api.qishui.com'
 const QISHUI_SCAN_LOGIN_URL = 'https://bff-pc.qishui.com/light/invoke/scan_login'
 const QISHUI_UA = 'LunaPC/3.5.2(412998333)'
-const BROWSER_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36'
+const BROWSER_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'
 const PASSPORT_VERSION = '2.4.13'
 const DEFAULT_DEVICE_ID = '3753066532709850'
 const DEFAULT_IID = '3753066532713946'
@@ -24,46 +23,19 @@ const SESSION_KEYS = ['sessionid', 'sessionid_ss', 'sid_tt', 'sid_guard'] as con
 
 interface QrSessionState {
   cookies: Record<string, string>
-  isFrontier: boolean
-  msToken: string
-  verifyPortrait: string
   retryAfter?: number
 }
 
 const qrJars = new Map<string, QrSessionState>()
 const QISHUI_OFFICIAL_HOST_RE = /(^|\.)(qishui\.com|douyin\.com)$/i
+const PC_PASSPORT_IID = '27960026095955'
 
-const randomBase64Url = (length: number): string => {
-  const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_'
-  let out = ''
-  for (let i = 0; i < length; i++) out += chars[Math.floor(Math.random() * chars.length)]
-  return out
-}
+const createQrSessionState = (): QrSessionState => ({ cookies: {} })
 
-const randomBizTraceId = (): string => {
-  const hex = '0123456789abcdef'
-  let out = ''
-  for (let i = 0; i < 16; i++) out += hex[Math.floor(Math.random() * 16)]
-  return out
-}
-
-const createMsToken = (): string => `${randomBase64Url(118)}==`
-
-const createVerifyPortrait = (): string => {
-  const hex = '0123456789abcdef'
-  const part = (length: number) => {
-    let out = ''
-    for (let i = 0; i < length; i++) out += hex[Math.floor(Math.random() * 16)]
-    return out
-  }
-  return `${part(8)}-${part(4)}-${part(4)}-${part(4)}-${part(12)}.login`
-}
-
-const createQrSessionState = (): QrSessionState => ({
-  cookies: {},
-  isFrontier: false,
-  msToken: createMsToken(),
-  verifyPortrait: createVerifyPortrait(),
+const pcPassportHeaders = (cookie?: string, extra: Record<string, string> = {}): Record<string, string> => ({
+  'User-Agent': BROWSER_UA,
+  ...(cookie ? { Cookie: getHeaderCookie(cookie) } : {}),
+  ...extra,
 })
 
 const pcQuery = (extra: Record<string, string> = {}): string => {
@@ -91,37 +63,6 @@ const pcQuery = (extra: Record<string, string> = {}): string => {
     fp: DEFAULT_DEVICE_ID,
     ...extra,
   }).toString()
-}
-
-const passportQuery = (session: QrSessionState, extra: Record<string, string> = {}): { query: string, traceId: string } => {
-  const traceId = randomBizTraceId()
-  const query = new URLSearchParams({
-    passport_jssdk_version: PASSPORT_VERSION,
-    passport_jssdk_type: 'normal',
-    is_from_ttaccountsdk: '1',
-    aid: '386088',
-    language: 'zh',
-    account_sdk_source: 'web',
-    p_js_v: PASSPORT_VERSION,
-    p_js_t: 'pro',
-    p_zt: '3.3.5',
-    p_ver: '1.0.29',
-    request_host: 'app://resources',
-    p_bd: '1.0.0.41',
-    is_new_login: '1',
-    is_from_iesaccountsaas: '1',
-    device_platform: 'PC',
-    version_code: '3.5.2',
-    account_sdk_source_info: '00',
-    biz_trace_id: traceId,
-    device_id: DEFAULT_DEVICE_ID,
-    install_id: DEFAULT_IID,
-    did: DEFAULT_DEVICE_ID,
-    iid: DEFAULT_IID,
-    msToken: session.msToken,
-    ...extra,
-  }).toString()
-  return { query, traceId }
 }
 
 const parseSetCookieHeaders = (headers: Row | undefined): Record<string, string> => {
@@ -264,19 +205,6 @@ const businessHeaders = (cookie: string): Record<string, string> => ({
   Cookie: getHeaderCookie(cookie),
 })
 
-const passportHeaders = (cookie?: string, session?: QrSessionState, traceId?: string, body?: string): Record<string, string> => ({
-  'User-Agent': BROWSER_UA,
-  Referer: 'https://www.qishui.com/',
-  Origin: 'https://www.qishui.com',
-  'Accept-Language': 'zh-CN,zh;q=0.9',
-  ...(session ? {
-    'x-tt-passport-verify-portrait': session.verifyPortrait,
-    'x-tt-passport-trace-id': traceId || randomBizTraceId(),
-  } : {}),
-  ...(body ? { 'x-ss-stub': stringMd5(body).toUpperCase() } : {}),
-  ...(cookie ? { Cookie: getHeaderCookie(cookie) } : {}),
-})
-
 export interface QishuiQr {
   token: string
   scanUrl: string
@@ -306,9 +234,21 @@ export const buildQishuiScanUrl = (indexUrl: string, fallbackToken?: string): st
 
 export const createQishuiQrLogin = async(signal?: AbortSignal): Promise<QishuiQr> => {
   const session = createQrSessionState()
-  const { query, traceId } = passportQuery(session, { next: QISHUI_API })
-  const url = `${QISHUI_API}/passport/web/get_qrcode/?${query}&need_logo=false&need_short_url=false&is_new_login=1`
-  const response = await requestRaw(url, { headers: passportHeaders(undefined, session, traceId), signal })
+  const query = new URLSearchParams({
+    passport_jssdk_version: PASSPORT_VERSION,
+    passport_jssdk_type: 'normal',
+    is_from_ttaccountsdk: '1',
+    aid: '386088',
+    next: QISHUI_API,
+    need_logo: 'false',
+    need_short_url: 'false',
+    is_new_login: '1',
+  }).toString()
+  const url = `${QISHUI_API}/passport/web/get_qrcode/?${query}`
+  const response = await requestRaw(url, {
+    headers: pcPassportHeaders(),
+    signal,
+  })
   const body = response.body
   if (body.status_code != null && body.status_code !== 0) throw new Error('unavailable')
   const data = (body.data ?? body) as Row
@@ -316,7 +256,6 @@ export const createQishuiQrLogin = async(signal?: AbortSignal): Promise<QishuiQr
   if (!token) throw new Error('unavailable')
   const scanUrl = buildQishuiScanUrl(String(data.qrcode_index_url ?? ''), token)
   session.cookies = parseSetCookieHeaders(response.headers)
-  session.isFrontier = data.is_frontier === true || String(data.is_frontier).toLowerCase() == 'true'
   qrJars.set(token, session)
   const expire = Number(data.expire_time ?? 0)
   const expiresAt = Number.isFinite(expire) && expire > 0
@@ -361,10 +300,9 @@ const fetchQishuiRedirectCookies = async(
     try {
       response = await requestResponse(parsed.toString(), {
         method: 'GET',
-        headers: {
-          ...passportHeaders(cookieMapToHeader(cookies), session),
+        headers: pcPassportHeaders(cookieMapToHeader(cookies), {
           Accept: 'text/html,application/xhtml+xml,application/json;q=0.9,*/*;q=0.8',
-        },
+        }),
         redirect: 'manual',
         credentials: 'omit',
         timeout: 10000,
@@ -396,25 +334,30 @@ export const pollQishuiQrLogin = async(token: string, signal?: AbortSignal): Pro
     qrJars.set(token, session)
   }
   if (session.retryAfter && Date.now() < session.retryAfter) {
-    return { status: 'waiting', message: '请求稍频繁，稍后自动重试' }
+    return { status: 'waiting', message: '正在确认登录，请稍候…' }
   }
   const pending = session.cookies
   const body = new URLSearchParams({
     need_logo: 'false',
     need_short_url: 'false',
-    is_frontier: session.isFrontier ? 'true' : 'false',
+    is_frontier: 'true',
     token,
     is_new_login: '1',
     next: QISHUI_API,
   }).toString()
-  const { query, traceId } = passportQuery(session)
+  const query = new URLSearchParams({
+    passport_jssdk_version: PASSPORT_VERSION,
+    passport_jssdk_type: 'normal',
+    is_from_ttaccountsdk: '1',
+    aid: '386088',
+    iid: PC_PASSPORT_IID,
+  }).toString()
   const url = `${QISHUI_API}/passport/web/check_qrconnect/?${query}`
   const response = await requestRaw(url, {
     method: 'POST',
-    headers: {
-      ...passportHeaders(cookieMapToHeader(pending), session, traceId, body),
+    headers: pcPassportHeaders(cookieMapToHeader(pending), {
       'Content-Type': 'application/x-www-form-urlencoded',
-    },
+    }),
     body,
     signal,
   })
@@ -439,8 +382,8 @@ export const pollQishuiQrLogin = async(token: string, signal?: AbortSignal): Pro
     || Boolean(redirectUrl)
 
   if (errorCode == 7 && !confirmed) {
-    session.retryAfter = Date.now() + 5000
-    return { status: 'waiting', message: '请求稍频繁，稍后自动重试' }
+    session.retryAfter = Date.now() + 3000
+    return { status: 'waiting', message: '正在确认登录，请稍候…' }
   }
   if (accountFlow === 'verify' || errorCode === 2046) {
     return { status: 'scanned', message: '手机已确认，但账号还需要额外安全验证，建议改用 Cookie 登录' }
@@ -463,7 +406,7 @@ export const pollQishuiQrLogin = async(token: string, signal?: AbortSignal): Pro
     return { status: 'scanned', message: '手机已确认，正在获取登录凭证…' }
   }
   if (rawStatus.includes('scan') || rawStatus === '2') return { status: 'scanned', message: '已扫码，请在汽水音乐 App 中确认登录' }
-  if (rawStatus === 'error' || rawStatus === 'failed') {
+  if (rawStatus === 'refused' || rawStatus === 'error' || rawStatus === 'failed') {
     return { status: 'failed', message: desc || '登录失败，请刷新二维码重试' }
   }
   if (errorCode != 0 && !/太频繁|稍后再试|rate|frequent|访问太频繁|操作频繁/i.test(desc)) {
