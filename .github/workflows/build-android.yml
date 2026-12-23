@@ -98,8 +98,14 @@ jobs:
           VERSION="${GITHUB_REF_NAME#v}"
           APK=$(ls android/app/build/outputs/apk/release/*.apk | head -n 1)
           cp "$APK" "Q-music-v${VERSION}-arm64-v8a.apk"
-          gh release create "$GITHUB_REF_NAME" "Q-music-v${VERSION}-arm64-v8a.apk" \
-            --title "Q-music v${VERSION}" \
-            --notes "Q-music 是一款面向 Android 的音乐播放器。
+          if [ -f "release-notes/${GITHUB_REF_NAME}.md" ]; then
+            gh release create "$GITHUB_REF_NAME" "Q-music-v${VERSION}-arm64-v8a.apk" \
+              --title "Q-music v${VERSION}" \
+              --notes-file "release-notes/${GITHUB_REF_NAME}.md"
+          else
+            gh release create "$GITHUB_REF_NAME" "Q-music-v${VERSION}-arm64-v8a.apk" \
+              --title "Q-music v${VERSION}" \
+              --notes "Q-music 是一款面向 Android 的音乐播放器。
 
           本项目 fork 自 https://github.com/Nshpiter/Q-music"
+          fi

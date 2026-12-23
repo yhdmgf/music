@@ -4,7 +4,7 @@ import { View } from 'react-native'
 import Section from '../components/Section'
 // import Button from './components/Button'
 
-import { createStyle, openUrl } from '@/utils/tools'
+import { createStyle, openUrl, tipDialog } from '@/utils/tools'
 // import { showPactModal } from '@/navigation'
 import { useTheme } from '@/store/theme/hook'
 import { useI18n } from '@/lang'
@@ -12,6 +12,7 @@ import Text from '@/components/common/Text'
 import { showPactModal } from '@/core/common'
 import Button from '@/components/common/Button'
 import { Q_TOUCH_HIT_SLOP } from '@/theme/ui'
+import { checkAndPromptUpdate, currentAppVersion } from '@/utils/appUpdate'
 
 const PROJECT_URL = 'https://github.com/Nshpiter/Q-music'
 
@@ -41,6 +42,22 @@ export default memo(() => {
   const openPartPage = () => {
     void openUrl(`${PROJECT_URL}#%E8%AE%B8%E5%8F%AF%E4%B8%8E%E5%85%8D%E8%B4%A3%E5%A3%B0%E6%98%8E`)
   }
+  const checkUpdates = async() => {
+    try {
+      const info = await checkAndPromptUpdate()
+      if (!info) {
+        await tipDialog({
+          title: '检查更新',
+          message: `当前已是最新版本 v${currentAppVersion()}`,
+        })
+      }
+    } catch {
+      await tipDialog({
+        title: '检查更新',
+        message: '检查更新失败，请检查网络后重试',
+      })
+    }
+  }
 
   // const goToQQGroup = () => {
   //   openUrl(qqGroupUrl).catch(() => {
@@ -67,6 +84,12 @@ export default memo(() => {
         <Text style={styles.text} >本软件完全免费，代码已开源。开源地址：</Text>
         <Button accessibilityLabel={PROJECT_URL} hitSlop={Q_TOUCH_HIT_SLOP} style={styles.linkButton} onPress={openHomePage}>
           <Text style={textLinkStyle}>{PROJECT_URL}</Text>
+        </Button>
+      </View>
+      <View style={styles.part}>
+        <Text style={styles.text}>当前版本 v{currentAppVersion()}，</Text>
+        <Button accessibilityLabel="检查更新" hitSlop={Q_TOUCH_HIT_SLOP} style={styles.linkButton} onPress={() => { void checkUpdates() }}>
+          <Text style={textLinkStyle}>检查更新</Text>
         </Button>
       </View>
       <View style={styles.part}>

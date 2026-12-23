@@ -5,6 +5,8 @@ import { COMPONENT_IDS } from '@/config/constant'
 import Vertical from './Vertical'
 import { navigations } from '@/navigation'
 import settingState from '@/store/setting/state'
+import AppUpdateModal from '@/components/AppUpdateModal'
+import { checkAndPromptUpdate } from '@/utils/appUpdate'
 
 
 interface Props {
@@ -23,9 +25,17 @@ export default ({ componentId }: Props) => {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      void checkAndPromptUpdate().catch(() => {})
+    }, 1200)
+    return () => { clearTimeout(timer) }
+  }, [])
+
   return (
     <PageContent>
       <Vertical />
+      <AppUpdateModal />
     </PageContent>
   )
 }
